@@ -1,0 +1,733 @@
+-- Wildring: a druid's interface as a braided branch round you, in place of the default action bars.
+--
+-- The idea (27 Nov 2026): keep the middle of the screen as a window onto the world and summon only what you need.
+-- At rest the branch lies as two crescents at the screen's edges, in flower; when a fight starts it closes into one
+-- wide bare ring round you. The spells you cast most sit level with your eyes and strongest; the rest are faint, and
+-- the rarely used almost gone, until you mouse over. Long buffs are leaves on the branch (open, curling as they run
+-- down, gold at the end; a bud scar where one is missing), short buffs that matter open as flowers by the spells,
+-- and debuffs grow as thorns on the inner edge. Map, quests, bags, character, spellbook and the game menu come from
+-- the moon at the top. /wildring switches between this and the default interface.
+--
+-- How (Forever's UI, wow-ui-source "forever" branch):
+-- - Every key you've bound still presses Blizzard's own action buttons (ActionButtonDown -> TryUseActionButton
+--   in Blizzard_ActionBar/Shared/ActionButton.lua checks no visibility), so their bars are only parked in a hidden
+--   frame. The ring's buttons are secure proxies (type "click") that click those same buttons, so form paging and
+--   every binding behave exactly as before.
+-- - A secure state driver on [combat] places the ring's buttons in combat, when nothing else may move them; at
+--   rest they glide back once you've been out of combat for a few calm seconds.
+-- - Blizzard's action button acts on the release when it's clicked from code (ActionBarActionButtonMixin:
+--   TriggerSecureClick, isSecureAction), so the proxies act on release too ("useOnKeyDown" false).
+local _, ns = ...
+local DIR = "Interface\\AddOns\\Wildring\\art\\"
+
+-- Blizzard's buttons the ring can carry, bar by bar; and the frames it parks while it's on.
+local BARS = { { "ActionButton", 12 }, { "MultiBarBottomLeftButton", 12 }, { "MultiBarBottomRightButton", 12 },
+               { "MultiBarRightButton", 12 }, { "MultiBarLeftButton", 12 }, { "MultiBar5Button", 12 },
+               { "MultiBar6Button", 12 }, { "MultiBar7Button", 12 } }
+local PARK = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
+               "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "MicroMenuContainer",
+               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster" }
+
+-- Where the spells sit by rank: the two most cast level with your eyes, either side; then outward in pairs.
+local ANGLES = { 180, 0 }
+for _, d in ipairs({ 16, -16, 32, -32, 48, -48, 64, -64, 80, -80 }) do
+    ANGLES[#ANGLES + 1] = 180 + d
+    ANGLES[#ANGLES + 1] = (360 - d) % 360
+end
+ns.ANGLES = ANGLES
+local MAX = #ANGLES
+-- Rank tiers: opacity in a fight, and size as a share of the screen's height.
+local function Tier(rank) return rank <= 2 and 1 or rank <= 6 and 2 or rank <= 10 and 3 or 4 end
+local OPACITY = { 0.8, 0.34, 0.2, 0.07 }
+local SIZE = { 0.085, 0.06, 0.05, 0.042 }
+local REST = 0.55             -- at rest everything is a little fainter still
+local CALM = 3                -- seconds out of combat before the ring opens again
+local GLIDE = 0.4             -- seconds to close or open
+
+-- The ring's shape, as shares of the screen's height: one ring in a fight, two crescents at rest.
+local R_FIGHT, R_REST, EDGE, LIFT = 0.35, 0.28, 0.04, 0.0
+ns.SHAPE = { fight = R_FIGHT, rest = R_REST, edge = EDGE }
+
+local FLOWERS = { ["Clearcasting"] = { "flower_clearcasting", 188 }, ["Nature's Grace"] = { "flower_natures_grace", 352 },
+                  ["Innervate"] = { "flower_innervate", 170 } }
+-- Long buffs worth a leaf, and the spell that would give each (for the bud scar when you know it but lack it).
+local LEAVES = { { "Mark of the Wild", 1126, 72, alt = "Gift of the Wild" }, { "Thorns", 467, 62 },
+                 { "Omen of Clarity", 16864, 52 } }
+local THORN = { Curse = "thorn_curse", Poison = "thorn_poison", Magic = "thorn_magic", Disease = "thorn_disease" }
+local THORN_AT = { 262, 278, 246, 294, 230, 310 }
+local GOLD_AT = 15            -- seconds left when a leaf turns gold
+local POWER_RGB = { [0] = { 0.4, 0.55, 1.0 }, [1] = { 0.9, 0.3, 0.3 }, [3] = { 0.95, 0.85, 0.35 } }
+
+ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
+
+local char                    -- WildringChar: on/off and how often you cast each spell, by name
+local W, H = 1920, 1080
+local t, goal = 0, 0          -- 0 at rest, 1 in a fight; where the ring is and where it's going
+local hovering, bloomOpen = false, false
+local proxies, entries = {}, {}
+
+-------------------------------------------------------------------------------------------------- geometry
+local function lerp(a, b, k) return a + (b - a) * k end
+
+--- Where a point at `ang` degrees on the branch sits for blend k (0 rest, 1 fight), `dr` off the branch.
+-- Args:
+--   ang: Degrees round the ring, 0 to the right, counter-clockwise.
+--   k: 0 at rest (two crescents at the edges), 1 in a fight (one ring round you).
+--   dr: Offset from the branch in shares of the screen's height (+ outward).
+-- Returns:
+--   x, y offsets from the screen's centre, in UI units.
+local function At(ang, k, dr)
+    local a = ang % 360
+    local left = a > 90 and a <= 270
+    local rRest, rFight = R_REST * H, R_FIGHT * H
+    local cxRest = (W / 2 - EDGE * H - rRest) * (left and -1 or 1)
+    local cx, r = lerp(cxRest, 0, k), lerp(rRest, rFight, k) + (dr or 0) * H
+    local rad = math.rad(ang)
+    return cx + r * math.cos(rad), LIFT * H + r * math.sin(rad)
+end
+ns.At = At
+
+--------------------------------------------------------------------------------------------------- frames
+local parked = CreateFrame("Frame")
+parked:Hide()
+local header = CreateFrame("Frame", "WildringHeader", UIParent, "SecureHandlerStateTemplate")
+header:SetAllPoints()
+header:Hide()
+local art = CreateFrame("Frame", nil, UIParent)            -- the branch and its living parts: never clickable
+art:SetAllPoints()
+art:SetFrameStrata("BACKGROUND")
+art:EnableMouse(false)
+art:Hide()
+
+local function Tex(parent, file, layer)
+    local x = parent:CreateTexture(nil, layer or "ARTWORK")
+    x:SetTexture(DIR .. file)
+    return x
+end
+
+-- The branch: two halves of one circle, so at rest each half is a crescent at its own edge.
+local halves, blooms = {}, {}
+for i, side in ipairs({ { 0, 0.5 }, { 0.5, 1 } }) do
+    halves[i] = Tex(art, "branch", "BORDER")
+    halves[i]:SetTexCoord(side[1], side[2], 0, 1)
+    blooms[i] = Tex(art, "bloom", "ARTWORK")
+    blooms[i]:SetTexCoord(side[1], side[2], 0, 1)
+end
+local ART_RING = 470 / 1024    -- the branch's radius in its texture, as a share of the texture
+
+-- Health (left, by your strongest spell) and power (right): beads just inside the branch.
+local ARC_N = 20
+local arcs = { health = { from = 206, to = 154, beads = {} }, power = { from = 334, to = 380, beads = {} } }
+for _, arc in pairs(arcs) do
+    for i = 1, ARC_N do arc.beads[i] = Tex(art, "dot", "OVERLAY") end
+end
+
+-- A clickable living part (a leaf, flower or thorn) that shows its aura's tooltip.
+local function Part(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f.tex = f:CreateTexture(nil, "ARTWORK")
+    f.tex:SetAllPoints()
+    if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(true) else f:EnableMouse(true) end
+    f:SetScript("OnEnter", function(self)
+        if not self.aura then return end
+        ns.Hover()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local id, filter = self.aura.auraInstanceID, self.harmful and "HARMFUL" or "HELPFUL"
+        local fn = self.harmful and GameTooltip.SetUnitDebuffByAuraInstanceID or GameTooltip.SetUnitBuffByAuraInstanceID
+        if fn and id then fn(GameTooltip, "player", id, filter)
+        elseif self.index then GameTooltip:SetUnitAura("player", self.index, filter) end
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+    f:Hide()
+    return f
+end
+local living = CreateFrame("Frame", nil, UIParent)          -- leaves, flowers, thorns: hoverable, not secure
+living:SetAllPoints()
+living:SetFrameStrata("LOW")
+living:Hide()
+local leaves, flowers, thorns, extras = {}, {}, {}, {}
+
+----------------------------------------------------------------------------------------------- the spells
+local function SpellName(id)
+    if not id then return nil end
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+    if GetSpellInfo then return (GetSpellInfo(id)) end
+end
+
+--- The spell an action slot casts, by name (a macro counts as the spell it casts).
+local function ActionSpell(action)
+    if not action then return nil end
+    local kind, id = GetActionInfo(action)
+    if kind == "spell" then return SpellName(id) end
+    if kind == "macro" then
+        local spell = GetMacroSpell and GetMacroSpell(id)
+        return SpellName(spell or id)
+    end
+end
+ns.ActionSpell = ActionSpell
+
+local OldHasAction = HasAction
+local function Filled(action)
+    if not action then return false end
+    if C_ActionBar and C_ActionBar.HasAction then return C_ActionBar.HasAction(action) end
+    return OldHasAction ~= nil and OldHasAction(action)
+end
+
+--- A frame reference a secure snippet can read (the global helper where the client has it).
+local function Ref(frame, label, target)
+    if SecureHandlerSetFrameRef then SecureHandlerSetFrameRef(frame, label, target)
+    else frame:SetFrameRef(label, target) end
+end
+
+--- One proxy button: secure, clicking a Blizzard button; a round icon, a rim, a cooldown, a glow.
+local function Proxy(i)
+    local b = CreateFrame("Button", "WildringButton" .. i, header, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("type", "click")
+    b:SetAttribute("useOnKeyDown", false)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    if b.CreateMaskTexture then
+        local m = b:CreateMaskTexture()
+        m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        m:SetAllPoints()
+        b.icon:AddMaskTexture(m)
+    end
+    b.rim = b:CreateTexture(nil, "OVERLAY")
+    b.rim:SetTexture(DIR .. "rim")
+    b.rim:SetPoint("TOPLEFT", -2, 2)
+    b.rim:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.glow = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.glow:SetTexture(DIR .. "glow")
+    b.glow:SetBlendMode("ADD")
+    b.glow:SetPoint("TOPLEFT", -10, 10)
+    b.glow:SetPoint("BOTTOMRIGHT", 10, -10)
+    b.glow:Hide()
+    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd:SetAllPoints()
+    if b.cd.SetUseCircularEdge then b.cd:SetUseCircularEdge(true) end
+    if b.cd.SetSwipeTexture then b.cd:SetSwipeTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+    b:SetScript("OnEnter", function(self)
+        ns.Hover()
+        local d = self.delegate
+        if d and d.action then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetAction(d.action)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+    b:Hide()
+    return b
+end
+
+--- Ranks the filled slots by how often you cast their spell, and gives each a place on the ring.
+-- Runs out of combat only: it moves and sets up secure buttons.
+local function Layout()
+    if InCombatLockdown() then return false end
+    W, H = UIParent:GetWidth(), UIParent:GetHeight()
+    local found, order = {}, 0
+    for _, bar in ipairs(BARS) do
+        for n = 1, bar[2] do
+            local d = _G[bar[1] .. n]
+            if d and Filled(d.action) then
+                order = order + 1
+                local name = ActionSpell(d.action)
+                found[#found + 1] = { delegate = d, name = name, uses = name and char.uses[name] or 0, order = order }
+            end
+        end
+    end
+    table.sort(found, function(a, b)
+        if a.uses ~= b.uses then return a.uses > b.uses end
+        return a.order < b.order
+    end)
+    wipe(entries)
+    for rank = 1, math.min(#found, MAX) do
+        local e = found[rank]
+        e.rank, e.tier, e.ang = rank, Tier(rank), ANGLES[rank]
+        entries[rank] = e
+        local b = proxies[rank] or Proxy(rank)
+        proxies[rank] = b
+        b.entry, b.delegate = e, e.delegate
+        b:SetAttribute("clickbutton", e.delegate)
+        local s = SIZE[e.tier] * H
+        b:SetSize(s, s)
+        local fx, fy = At(e.ang, 1)
+        b:SetAttribute("fx", fx)
+        b:SetAttribute("fy", fy)
+        Ref(header, "b" .. rank, b)
+        b:Show()
+    end
+    for i = #entries + 1, #proxies do proxies[i]:Hide() proxies[i].entry = nil end
+    header:SetAttribute("n", #entries)
+    return true
+end
+ns.Layout = Layout
+
+------------------------------------------------------------------------------------------------- the moon
+-- The moon at the top: a secure click opens or closes the six tokens, in a fight too.
+local moon = CreateFrame("Button", "WildringMoon", header, "SecureHandlerClickTemplate")
+moon:SetSize(0.05 * 1080, 0.05 * 1080)
+moon.tex = Tex(moon, "moon")
+moon.tex:SetAllPoints()
+moon:RegisterForClicks("AnyUp")
+local tokens = CreateFrame("Frame", "WildringTokens", moon, "SecureHandlerBaseTemplate")
+tokens:SetAllPoints()
+tokens:Hide()
+Ref(moon, "tokens", tokens)
+moon:SetAttribute("_onclick", [[
+    local f = self:GetFrameRef("tokens")
+    if f:IsShown() then f:Hide() else f:Show() end
+]])
+moon:HookScript("OnClick", function() bloomOpen = tokens:IsShown() ns.Refresh() end)
+moon:SetScript("OnEnter", function(self)
+    ns.Hover()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Wildring")
+    GameTooltip:AddLine("Map, quests, bags, character, spellbook, game menu", 1, 1, 1)
+    GameTooltip:Show()
+end)
+moon:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+
+-- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line.
+local TOKENS = {
+    { "map", "Map", nil, "/run ToggleWorldMap()" },
+    { "quests", "Quests", "QuestLogMicroButton", "/run ToggleQuestLog()" },
+    { "bags", "Bags", "MainMenuBarBackpackButton", "/run ToggleAllBags()" },
+    { "character", "Character", "CharacterMicroButton", "/run ToggleCharacter('PaperDollFrame')" },
+    { "spellbook", "Spellbook", "SpellbookMicroButton", nil },
+    { "game_menu", "Game menu", "MainMenuMicroButton", nil },
+}
+ns.TOKENS = TOKENS
+local tokenButtons = {}
+for i, tk in ipairs(TOKENS) do
+    local b = CreateFrame("Button", "WildringToken" .. i, tokens, "SecureActionButtonTemplate")
+    b:SetSize(0.05 * 1080, 0.05 * 1080)
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b.tex = Tex(b, tk[1])
+    b.tex:SetAllPoints()
+    b.label = tk[2]
+    b:SetScript("OnEnter", function(self)
+        ns.Hover()
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(self.label)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+    -- after a token is used the bloom closes (securely, so it works in a fight)
+    SecureHandlerWrapScript(b, "OnClick", tokens, "", [[ owner:Hide() ]])
+    b:HookScript("OnClick", function() bloomOpen = false ns.Refresh() end)
+    tokenButtons[i] = b
+end
+
+--- Points each token at its button or its line (out of combat), and spreads them in an arc under the moon.
+local function SetupTokens()
+    local r = 0.11 * H
+    for i, b in ipairs(tokenButtons) do
+        local tk = TOKENS[i]
+        local target = tk[3] and _G[tk[3]]
+        if target then
+            b:SetAttribute("type", "click")
+            b:SetAttribute("clickbutton", target)
+        else
+            b:SetAttribute("type", "macro")
+            b:SetAttribute("macrotext", tk[4] or "")
+        end
+        local a = math.rad(200 + (i - 1) * 28)
+        b:SetSize(0.05 * H, 0.05 * H)
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a) - 0.02 * H)
+    end
+    moon:SetSize(0.05 * H, 0.05 * H)
+    local fx, fy = At(90, 1)
+    moon:SetAttribute("fx", fx)
+    moon:SetAttribute("fy", fy)
+end
+
+-- In a fight nothing may move secure buttons but a secure snippet: the state driver places the ring there.
+header:SetAttribute("_onstate-combat", [[
+    if newstate ~= "1" then return end
+    for i = 1, self:GetAttribute("n") or 0 do
+        local b = self:GetFrameRef("b" .. i)
+        if b then
+            b:ClearAllPoints()
+            b:SetPoint("CENTER", self, "CENTER", b:GetAttribute("fx"), b:GetAttribute("fy"))
+        end
+    end
+    local m = self:GetFrameRef("moon")
+    m:ClearAllPoints()
+    m:SetPoint("CENTER", self, "CENTER", m:GetAttribute("fx"), m:GetAttribute("fy"))
+]])
+Ref(header, "moon", moon)
+
+------------------------------------------------------------------------------------------------ drawing
+--- Puts everything where blend k says, and sets each part's opacity. Moves secure buttons only out of combat.
+local function Place(k)
+    local secureOK = not InCombatLockdown()
+    -- the branch: each half's circle centre and radius follow the blend
+    for i, side in ipairs({ -1, 1 }) do
+        local ang = side < 0 and 180 or 0
+        local x0 = At(ang, k)                                  -- the half's outermost point
+        local r = lerp(R_REST, R_FIGHT, k) * H
+        local cx = x0 - side * r
+        local size = r / ART_RING
+        for _, x in ipairs({ halves[i], blooms[i] }) do
+            x:SetSize(size / 2, size)
+            x:ClearAllPoints()
+            x:SetPoint("CENTER", UIParent, "CENTER", cx + side * size / 4, LIFT * H)
+        end
+    end
+    if secureOK then
+        for _, b in ipairs(proxies) do
+            if b.entry then
+                b:ClearAllPoints()
+                b:SetPoint("CENTER", header, "CENTER", At(b.entry.ang, k))
+            end
+        end
+        moon:ClearAllPoints()
+        moon:SetPoint("CENTER", header, "CENTER", At(k > 0.5 and 90 or 88, k))
+    end
+    for _, arc in pairs(arcs) do
+        for i, bead in ipairs(arc.beads) do
+            local ang = arc.from + (arc.to - arc.from) * (i - 1) / (ARC_N - 1)
+            bead:SetSize(0.008 * H, 0.008 * H)
+            bead:ClearAllPoints()
+            bead:SetPoint("CENTER", UIParent, "CENTER", At(ang, k, -0.045))
+        end
+    end
+    ns.PlaceLiving(k)
+end
+ns.Place = Place
+
+--- Opacity of everything for the current blend, hover and bloom.
+function ns.Refresh()
+    local rest = lerp(REST, 1, t)
+    for _, b in ipairs(proxies) do
+        if b.entry then b:SetAlpha(hovering and 1 or OPACITY[b.entry.tier] * rest) end
+    end
+    for i = 1, 2 do
+        halves[i]:SetAlpha(hovering and 0.6 or lerp(0.35, 0.22, t))
+        blooms[i]:SetAlpha((1 - t) * 0.75)
+    end
+    moon:SetAlpha((hovering or bloomOpen) and 1 or lerp(0.45, 0.25, t))
+    for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
+end
+
+local unhoverAt
+--- The mouse is on part of the ring: everything up to full, and any pending fade-back cancelled.
+function ns.Hover()
+    unhoverAt = nil
+    if not hovering then hovering = true ns.Refresh() end
+end
+
+function ns.Unhover()
+    unhoverAt = GetTime() + 0.3
+    C_Timer.After(0.35, function()
+        if unhoverAt and GetTime() >= unhoverAt then hovering = false unhoverAt = nil ns.Refresh() end
+    end)
+end
+
+-- The glide between rest and a fight.
+local glider = CreateFrame("Frame")
+glider:Hide()
+glider:SetScript("OnUpdate", function(self, dt)
+    local step = dt / GLIDE
+    t = goal > t and math.min(goal, t + step) or math.max(goal, t - step)
+    Place(t)
+    ns.Refresh()
+    if t == goal then self:Hide() end
+end)
+local function GlideTo(k)
+    goal = k
+    glider:Show()
+end
+ns.GlideTo = GlideTo
+
+----------------------------------------------------------------------------------------------- the auras
+local function Pool(list, i, parent)
+    list[i] = list[i] or Part(parent)
+    return list[i]
+end
+
+local function Safe(f, ...)
+    local ok, a, b = pcall(f, ...)
+    if ok then return a, b end
+end
+
+--- Reads your auras into leaves, flowers, thorns and the hover-only rest.
+function ns.ScanAuras()
+    if not char or char.off then return end
+    local now = GetTime()
+    local leafOf, flowerOf, harm, other = {}, {}, {}, {}
+    local idx = 0
+    AuraUtil.ForEachAura("player", "HELPFUL", 40, function(a)
+        idx = idx + 1
+        a._index = idx
+        local name = a.name
+        if FLOWERS[name] then flowerOf[name] = a return end
+        for _, l in ipairs(LEAVES) do
+            if name == l[1] or name == l.alt then leafOf[l[1]] = a return end
+        end
+        other[#other + 1] = a
+    end, true)
+    idx = 0
+    AuraUtil.ForEachAura("player", "HARMFUL", 40, function(a)
+        idx = idx + 1
+        a._index = idx
+        harm[#harm + 1] = a
+    end, true)
+
+    -- long buffs: open, curling past half, gold in the last seconds; a bud scar if you know it but lack it
+    for i, l in ipairs(LEAVES) do
+        local f = Pool(leaves, i, living)
+        local a = leafOf[l[1]]
+        f.ang, f.aura, f.index, f.harmful = l[3], a, a and a._index, false
+        local look
+        if a then
+            local left = Safe(function() return a.expirationTime - now end)
+            local frac = Safe(function() return (a.expirationTime - now) / a.duration end)
+            if left and left > 0 and left <= GOLD_AT then look = "leaf_gold"
+            elseif frac and frac <= 0.5 then look = "leaf_curl"
+            else look = "leaf_open" end
+        elseif (IsPlayerSpell and IsPlayerSpell(l[2])) or (IsSpellKnown and IsSpellKnown(l[2])) then
+            look = "bud_scar"
+        end
+        f.look = look
+        if look then f.tex:SetTexture(DIR .. look) f:Show() else f:Hide() end
+    end
+    -- short buffs that matter: a flower by the spell
+    local i = 0
+    for name, fl in pairs(FLOWERS) do
+        i = i + 1
+        local f = Pool(flowers, i, living)
+        local a = flowerOf[name]
+        f.ang, f.aura, f.index, f.harmful, f.look = fl[2], a, a and a._index, false, fl[1]
+        f.tex:SetTexture(DIR .. fl[1])
+        f:SetShown(a ~= nil)
+    end
+    -- debuffs: thorns on the inner edge, shaped by type
+    for j = 1, math.max(#harm, #thorns) do
+        local f = Pool(thorns, j, living)
+        local a = harm[j]
+        f.ang, f.aura, f.index, f.harmful = THORN_AT[j] or THORN_AT[#THORN_AT], a, a and a._index, true
+        f.look = a and (THORN[a.dispelName] or "thorn_plain")
+        if a and j <= #THORN_AT then
+            f.tex:SetTexture(DIR .. f.look)
+            if f.tex.SetRotation then f.tex:SetRotation(math.rad(f.ang + 90)) end
+            f:Show()
+        else
+            f:Hide()
+        end
+    end
+    -- everything else: small round icons inside the top of the ring, only while you hover
+    for j = 1, math.max(#other, #extras) do
+        local f = Pool(extras, j, living)
+        local a = other[j]
+        f.ang, f.aura, f.index, f.harmful = 120 - (j - 1) * 8, a, a and a._index, false
+        if a then f.tex:SetTexture(a.icon) end
+        f.slotted = a ~= nil and j <= 8
+        f:SetShown(hovering and f.slotted)
+    end
+    ns.PlaceLiving(t)
+    return leafOf, flowerOf, harm, other
+end
+
+--- Puts the living parts on the branch for blend k.
+function ns.PlaceLiving(k)
+    local function put(f, size, dr)
+        f:SetSize(size * H, size * H)
+        f:ClearAllPoints()
+        f:SetPoint("CENTER", UIParent, "CENTER", At(f.ang, k, dr))
+    end
+    for _, f in ipairs(leaves) do if f.ang then put(f, f.look == "bud_scar" and 0.022 or 0.04, 0.025) end end
+    for _, f in ipairs(flowers) do if f.ang then put(f, 0.042, 0.075) end end
+    for _, f in ipairs(thorns) do if f.ang then put(f, 0.045, -0.04) end end
+    for _, f in ipairs(extras) do if f.ang then put(f, 0.03, -0.08) end end
+end
+
+--- The health and power beads: lit up to the share left. Quietly does nothing if the game hides the numbers.
+function ns.UpdateArcs()
+    local function fill(arc, cur, max, rgb)
+        local share = Safe(function() return cur / max end) or 1
+        local lit = math.floor(share * ARC_N + 0.5)
+        for i, bead in ipairs(arc.beads) do
+            bead:SetVertexColor(rgb[1], rgb[2], rgb[3])
+            bead:SetAlpha(i <= lit and 0.75 or 0.12)
+        end
+    end
+    fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), { 0.35, 0.75, 0.3 })
+    local kind = UnitPowerType("player")
+    fill(arcs.power, UnitPower("player"), UnitPowerMax("player"), POWER_RGB[kind] or POWER_RGB[0])
+end
+
+--- Icons, usability, cooldowns: read from each Blizzard button's current action.
+function ns.UpdateButtons()
+    for _, b in ipairs(proxies) do
+        local d = b.entry and b.delegate
+        local action = d and d.action
+        if action then
+            local tex = C_ActionBar and C_ActionBar.GetActionTexture and C_ActionBar.GetActionTexture(action)
+                or (GetActionTexture and GetActionTexture(action))
+            b.icon:SetTexture(tex)
+            local usable, noMana
+            if C_ActionBar and C_ActionBar.IsUsableAction then usable, noMana = C_ActionBar.IsUsableAction(action)
+            elseif IsUsableAction then usable, noMana = IsUsableAction(action) end
+            if usable then b.icon:SetVertexColor(1, 1, 1)
+            elseif noMana then b.icon:SetVertexColor(0.5, 0.5, 1)
+            else b.icon:SetVertexColor(0.4, 0.4, 0.4) end
+            if C_ActionBar and C_ActionBar.GetActionCooldown then
+                local cd = C_ActionBar.GetActionCooldown(action)
+                if cd then b.cd:SetCooldown(cd.startTime or 0, cd.duration or 0) end
+            end
+        end
+    end
+end
+
+------------------------------------------------------------------------------------------------ on / off
+local originals = {}
+local function Park(on)
+    for _, name in ipairs(PARK) do
+        local f = _G[name]
+        if f and f.SetParent then
+            if on then
+                if not originals[f] then originals[f] = f:GetParent() end
+                f:SetParent(parked)
+            elseif originals[f] then
+                f:SetParent(originals[f])
+                originals[f] = nil
+            end
+        end
+    end
+end
+ns.Park = Park
+
+local pending
+--- Switches between the ring and the default interface. Waits for the end of a fight if you're in one.
+function ns.Set(on)
+    if InCombatLockdown() then
+        pending = on
+        print("|cffa8d39fWildring|r: after this fight")
+        return
+    end
+    char.off = not on
+    if on then
+        Layout()
+        SetupTokens()
+        Park(true)
+        header:Show()
+        art:Show()
+        living:Show()
+        RegisterStateDriver(header, "combat", "[combat] 1; 0")
+        t = UnitAffectingCombat("player") and 1 or 0
+        goal = t
+        Place(t)
+        ns.ScanAuras()
+        ns.UpdateArcs()
+        ns.UpdateButtons()
+        ns.Refresh()
+    else
+        UnregisterStateDriver(header, "combat")
+        header:Hide()
+        art:Hide()
+        living:Hide()
+        Park(false)
+    end
+end
+
+function Wildring_Toggle() ns.Set(char.off) end
+
+----------------------------------------------------------------------------------------------- events
+local calmAt
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+                     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_AURA", "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE",
+                     "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE",
+                     "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+                     "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
+                     "UI_SCALE_CHANGED" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+local relayoutDue
+ev:SetScript("OnEvent", function(_, e, a1, _, a3)
+    if e == "ADDON_LOADED" then
+        if a1 ~= "Wildring" then return end
+        WildringChar = WildringChar or {}
+        char = WildringChar
+        char.uses = char.uses or {}
+        ns.char = char
+        return
+    end
+    if not char then return end
+    if e == "PLAYER_ENTERING_WORLD" then
+        C_Timer.After(1, function() if not char.off then ns.Set(true) end end)
+        return
+    end
+    if e == "UNIT_SPELLCAST_SUCCEEDED" then
+        if a1 == "player" then
+            local name = SpellName(a3)
+            if name then char.uses[name] = (char.uses[name] or 0) + 1 end
+        end
+        return
+    end
+    if char.off then return end
+    if e == "PLAYER_REGEN_DISABLED" then
+        calmAt = nil
+        GlideTo(1)
+    elseif e == "PLAYER_REGEN_ENABLED" then
+        if pending ~= nil then local p = pending pending = nil ns.Set(p) return end
+        calmAt = GetTime() + CALM
+        C_Timer.After(CALM, function()
+            if calmAt and GetTime() >= calmAt and not InCombatLockdown() then
+                calmAt = nil
+                if relayoutDue then relayoutDue = false Layout() ns.UpdateButtons() end
+                GlideTo(0)
+            end
+        end)
+    elseif e == "UNIT_AURA" then
+        if a1 == "player" then ns.ScanAuras() end
+    elseif e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" or e == "UNIT_POWER_UPDATE" or e == "UNIT_MAXPOWER"
+        or e == "UNIT_DISPLAYPOWER" then
+        if a1 == "player" then ns.UpdateArcs() end
+    elseif e == "ACTIONBAR_SLOT_CHANGED" then
+        if InCombatLockdown() then relayoutDue = true else Layout() Place(t) end
+        C_Timer.After(0, ns.UpdateButtons)
+    elseif e == "DISPLAY_SIZE_CHANGED" or e == "UI_SCALE_CHANGED" then
+        if InCombatLockdown() then relayoutDue = true else Layout() SetupTokens() Place(t) end
+    else
+        C_Timer.After(0, ns.UpdateButtons)            -- after Blizzard's buttons have taken the new page
+    end
+end)
+
+-- Leaves curl and turn gold as time passes, with no event to say so.
+C_Timer.NewTicker(1, function() if char and not char.off then ns.ScanAuras() end end)
+
+-- A proc on a Blizzard button lights its proxy.
+if ActionButtonSpellAlertManager then
+    local function mark(button, on)
+        for _, b in ipairs(proxies) do if b.delegate == button then b.glow:SetShown(on) end end
+    end
+    if ActionButtonSpellAlertManager.ShowAlert then
+        hooksecurefunc(ActionButtonSpellAlertManager, "ShowAlert", function(_, button) mark(button, true) end)
+    end
+    if ActionButtonSpellAlertManager.HideAlert then
+        hooksecurefunc(ActionButtonSpellAlertManager, "HideAlert", function(_, button) mark(button, false) end)
+    end
+end
+
+SLASH_WILDRING1, SLASH_WILDRING2 = "/wildring", "/wring"
+SlashCmdList.WILDRING = function(msg)
+    msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+    if msg == "on" then ns.Set(true)
+    elseif msg == "off" then ns.Set(false)
+    elseif msg == "relayout" then
+        if Layout() then Place(t) ns.UpdateButtons() print("|cffa8d39fWildring|r: spells placed by how often you cast them") end
+    elseif msg == "" then Wildring_Toggle()
+    else
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | relayout")
+    end
+end
+
+BINDING_HEADER_WILDRING = "Wildring"
+BINDING_NAME_WILDRING_TOGGLE = "Switch between Wildring and the default bars"

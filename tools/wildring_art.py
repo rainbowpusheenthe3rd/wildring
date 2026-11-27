@@ -1,0 +1,144 @@
+r"""Draws Wildring's textures as TGA files in art/.
+
+- branch.tga (1024): the braided branch as a full circle (two twisting strands, oak leaves on the golden angle).
+  The addon shows it whole in combat and as its two halves (texture coordinates) at rest.
+- bloom.tga (1024): the moonflowers that open on the branch out of combat, on the same circle.
+- rim.tga, glow.tga, dot.tga: a token's silver rim, a proc's soft glow, one bead of the health and power arcs.
+- The branch's living parts and the summoning tokens are copied from the mockup's drawings
+  (<WILDRING_MOCKUPS>\druid_ring\icons, drawn by icons.py and buffart.py there): buff leaves, buff
+  flowers, debuff thorns, the bud scar, the moon, and map, quests, bags, character, spellbook, game menu.
+
+  uv run --no-project --with pillow python tools/wildring_art.py
+"""
+import math
+import random
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "art"
+MOCK = Path(r"<WILDRING_MOCKUPS>\druid_ring\icons")
+LEAF = Path(r"D:\wow_addons\Shando\drift\leaf_oak.tga")
+N = 1024
+C = N / 2
+RING = 470           # the branch's radius in branch.tga, px; the addon scales the texture to fit its ring
+
+
+def save(im, name, size=None):
+    """Writes an RGBA image as an uncompressed TGA, resized if asked."""
+    if size:
+        im = im.resize((size, size), Image.LANCZOS)
+    im.save(ART / f"{name}.tga")
+
+
+def leaf_img():
+    """Shan'do's oak leaf, as RGBA."""
+    return Image.open(LEAF).convert("RGBA")
+
+
+def branch():
+    """The braided branch: two strands twisting six times round, leaves alternating in and out."""
+    im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for k, ph, w in ((0, 0.0, 6), (1, math.pi, 4)):
+        pts = []
+        for i in range(721):
+            a = math.radians(i / 2)
+            r = RING + 8 * math.sin(a * 6 + ph)
+            pts.append((C + r * math.cos(a), C - r * math.sin(a)))
+        shade = (150, 140, 150, 255) if k == 0 else (120, 112, 128, 255)
+        d.line(pts, fill=shade, width=w, joint="curve")
+    rnd = random.Random(5)
+    src = leaf_img()
+    for i in range(56):
+        ang = (i * 137.50776) % 360
+        side = 1 if i % 2 else -1
+        a = math.radians(ang)
+        size = int(34 + rnd.random() * 16)
+        lf = src.resize((size, size), Image.LANCZOS)
+        tint = (int(40 + rnd.random() * 20), int(90 + rnd.random() * 30), int(50 + rnd.random() * 14))
+        r, g, b, al = lf.split()
+        lf = Image.merge("RGBA", (r.point(lambda v: v * tint[0] // 255), g.point(lambda v: v * tint[1] // 255),
+                                  b.point(lambda v: v * tint[2] // 255), al))
+        lf = lf.rotate(ang + 90 * side + rnd.uniform(-25, 25), resample=Image.BICUBIC, expand=True)
+        x = C + (RING + side * 14) * math.cos(a) - lf.width / 2
+        y = C - (RING + side * 14) * math.sin(a) - lf.height / 2
+        im.alpha_composite(lf, (int(x), int(y)))
+    save(im, "branch")
+
+
+def bloom():
+    """Moonflowers along the branch, for when you're at rest."""
+    im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    flower = Image.open(MOCK / "moonflower.png").convert("RGBA")
+    rnd = random.Random(11)
+    for i in range(16):
+        ang = (i * 137.50776 + 20) % 360
+        a = math.radians(ang)
+        size = int(36 + rnd.random() * 14)
+        fl = flower.resize((size, size), Image.LANCZOS).rotate(rnd.random() * 72, resample=Image.BICUBIC)
+        rr = RING + rnd.choice((-16, 16))
+        im.alpha_composite(fl, (int(C + rr * math.cos(a) - size / 2), int(C - rr * math.sin(a) - size / 2)))
+    save(im, "bloom")
+
+
+def small():
+    """A token's rim, a proc glow, and one bead of an arc."""
+    s = 128
+    rim = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(rim)
+    d.ellipse((4, 4, s - 4, s - 4), outline=(214, 222, 240, 255), width=6)
+    d.ellipse((12, 12, s - 12, s - 12), outline=(214, 222, 240, 90), width=2)
+    save(rim, "rim")
+    glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).ellipse((14, 14, s - 14, s - 14), outline=(255, 255, 255, 255), width=14)
+    glow = glow.filter(ImageFilter.GaussianBlur(8))
+    save(glow, "glow")
+    dot = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    ImageDraw.Draw(dot).ellipse((6, 6, 26, 26), fill=(255, 255, 255, 255))
+    save(dot.filter(ImageFilter.GaussianBlur(1.5)), "dot")
+
+
+def extra_thorns():
+    """Magic, disease and untyped thorns, each its own shape: a diamond spike, a knobbled one, a plain one."""
+    s = 256
+    c = s / 2
+    shapes = {}
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.polygon([(c - 30, c + 90), (c + 30, c + 90), (c, c - 70)], fill=(110, 160, 255, 255))
+    d.polygon([(c, c - 120), (c + 22, c - 80), (c, c - 40), (c - 22, c - 80)], fill=(180, 210, 255, 255))
+    shapes["thorn_magic"] = im
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.polygon([(c - 30, c + 90), (c + 30, c + 90), (c, c - 90)], fill=(176, 140, 80, 255))
+    for y, r in ((40, 18), (-10, 14), (-50, 10)):
+        d.ellipse((c - r - 14, c + y - r, c + r - 14, c + y + r), fill=(150, 118, 64, 255))
+    shapes["thorn_disease"] = im
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(im).polygon([(c - 28, c + 90), (c + 28, c + 90), (c, c - 90)], fill=(190, 190, 200, 255))
+    shapes["thorn_plain"] = im
+    for name, img in shapes.items():
+        save(img, name, 128)
+
+
+COPY = ["leaf_open", "leaf_curl", "leaf_gold", "bud_scar", "flower_clearcasting", "flower_natures_grace",
+        "flower_innervate", "thorn_curse", "thorn_poison", "moon", "map", "quests", "bags", "character",
+        "spellbook", "game_menu"]
+
+
+def main():
+    ART.mkdir(parents=True, exist_ok=True)
+    branch()
+    bloom()
+    small()
+    extra_thorns()
+    for name in COPY:
+        save(Image.open(MOCK / f"{name}.png").convert("RGBA"), name, 128)
+    save(leaf_img(), "leaf", 64)
+    print("art:", sorted(p.name for p in ART.glob("*.tga")))
+
+
+if __name__ == "__main__":
+    main()

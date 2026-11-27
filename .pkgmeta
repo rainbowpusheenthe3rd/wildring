@@ -1,0 +1,8 @@
+package-as: Wildring
+
+ignore:
+  - tools
+  - tests
+  - docs
+  - README.md
+  - RESEARCH.md

@@ -1,0 +1,290 @@
+r"""Smoke-tests Wildring against a stubbed game.
+
+Checks, in order:
+- the filled action slots are ranked by how often their spell is cast; the two most cast sit level with your eyes
+  (180 and 0 degrees), strongest and largest; each proxy clicks its own Blizzard button, on release;
+- switching on parks Blizzard's bars and the rest in a hidden frame; switching off puts each back where it was;
+- at rest the branch lies at the screen's edges, in a fight it closes round you; the secure combat snippet puts
+  every button exactly where the glide ends, and nothing insecure moves a secure button in combat;
+- auras: a fresh long buff is an open leaf, past half it curls, in its last seconds it's gold, a known one that's
+  missing is a bud scar; Clearcasting opens a flower; a curse and an untyped debuff grow their own thorns; other buffs
+  show only while you hover;
+- casting counts by spell name; the ring opens again only after a few calm seconds, not if the fight resumes;
+- switching in a fight waits for the fight to end; the health beads light up to the share left.
+
+  uv run --no-project --with lupa python tests/smoke_wildring.py
+"""
+import math
+from pathlib import Path
+
+import lupa.lua51 as lupa
+
+ROOT = Path(__file__).resolve().parents[1]
+
+STUBS = r"""
+now, combat, affecting = 100, false, false
+timers = {}
+function GetTime() return now end
+function InCombatLockdown() return combat end
+function UnitAffectingCombat() return affecting end
+C_Timer = {
+  After = function(s, fn) timers[#timers + 1] = { at = now + s, fn = fn } end,
+  NewTicker = function() return {} end,
+}
+function advance(s)
+  now = now + s
+  local due = {}
+  for i = #timers, 1, -1 do if timers[i].at <= now then due[#due + 1] = timers[i].fn table.remove(timers, i) end end
+  for i = #due, 1, -1 do due[i]() end
+end
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function hooksecurefunc() end
+printed = {}
+function print(s) printed[#printed + 1] = s end
+SlashCmdList = {}
+
+local function region(name)
+  local r = { name = name or false, protected = false, look = false, slotted = false, shown = true, alpha = 1, attrs = {}, refs = {}, scripts = {}, points = {}, moves = 0 }
+  setmetatable(r, { __index = function() return function() end end })
+  function r:Show() self.shown = true end
+  function r:Hide() self.shown = false end
+  function r:SetShown(v) self.shown = v and true or false end
+  function r:IsShown() return self.shown end
+  function r:SetAlpha(a) self.alpha = a end
+  function r:GetAlpha() return self.alpha end
+  function r:SetSize(w, h) self.w, self.h = w, h end
+  function r:SetTexture(p) self.path = p end
+  function r:SetVertexColor(r_, g, b) self.rgb = { r_, g, b } end
+  function r:ClearAllPoints() self.points = {} end
+  function r:SetPoint(p, rel, rp, x, y)
+    self.points[#self.points + 1] = { p, rel, rp, x, y }
+    self.x, self.y = x, y
+    self.moves = self.moves + 1
+    if combat and self.protected then error("moved a secure frame in combat: " .. tostring(self.name)) end
+  end
+  function r:SetAttribute(k, v) self.attrs[k] = v end
+  function r:GetAttribute(k) return self.attrs[k] end
+  function r:SetFrameRef(k, v) self.refs[k] = v end
+  function r:GetFrameRef(k) return self.refs[k] end
+  function r:SetParent(p) self.parent = p end
+  function r:GetParent() return self.parent end
+  function r:SetScript(k, fn) self.scripts[k] = fn end
+  function r:HookScript(k, fn) self.scripts["hook" .. k] = fn end
+  function r:CreateTexture() local x = region() textures[#textures + 1] = x return x end
+  function r:CreateMaskTexture() return region() end
+  function r:GetWidth() return self.w or 1920 end
+  function r:GetHeight() return self.h or 1080 end
+  return r
+end
+textures = {}
+UIParent = region("UIParent")
+UIParent.w, UIParent.h = 1920, 1080
+GameTooltip = region("GameTooltip")
+frames = {}
+function CreateFrame(kind, name, parent, template)
+  local f = region(name)
+  f.kind, f.parent, f.template = kind, parent, template
+  f.protected = template ~= nil and (template:find("Secure") ~= nil)
+  frames[#frames + 1] = f
+  if name then _G[name] = f end
+  return f
+end
+function SecureHandlerSetFrameRef(f, k, v) f.refs[k] = v end
+function SecureHandlerWrapScript() end
+drivers = {}
+function RegisterStateDriver(f, s, v) drivers[s] = v end
+function UnregisterStateDriver(f, s) drivers[s] = nil end
+
+-- the action slots: what each holds, and the spells' names
+slots = {}
+spells = { [5176] = "Wrath", [8921] = "Moonfire", [2912] = "Starfire", [774] = "Rejuvenation", [8936] = "Regrowth",
+           [5185] = "Healing Touch", [339] = "Entangling Roots", [1126] = "Mark of the Wild", [467] = "Thorns" }
+C_ActionBar = {
+  HasAction = function(a) return slots[a] ~= nil end,
+  GetActionTexture = function(a) return "icon" .. a end,
+  IsUsableAction = function() return true, false end,
+  GetActionCooldown = function() return { startTime = 0, duration = 0 } end,
+}
+function GetActionInfo(a) if slots[a] then return "spell", slots[a] end end
+C_Spell = { GetSpellName = function(id) return spells[id] end }
+known = {}
+function IsPlayerSpell(id) return known[id] == true end
+-- Blizzard's buttons: the main bar holds slots 1-12, bottom-left 61-72
+for i = 1, 12 do
+  local b = CreateFrame("CheckButton", "ActionButton" .. i) b.action = i
+  local m = CreateFrame("CheckButton", "MultiBarBottomLeftButton" .. i) m.action = 60 + i
+end
+for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer",
+                     "BagsBar", "CharacterMicroButton", "QuestLogMicroButton", "MainMenuMicroButton",
+                     "SpellbookMicroButton", "MainMenuBarBackpackButton" }) do
+  local f = CreateFrame("Frame", n) f.parent = UIParent
+end
+-- auras
+buffs, debuffs = {}, {}
+AuraUtil = { ForEachAura = function(unit, filter, max, fn)
+  for _, a in ipairs(filter == "HELPFUL" and buffs or debuffs) do if fn(a) then return end end
+end }
+health, healthMax = 50, 100
+function UnitHealth() return health end
+function UnitHealthMax() return healthMax end
+function UnitPower() return 80 end
+function UnitPowerMax() return 100 end
+function UnitPowerType() return 0 end
+"""
+
+
+def main():
+    lua = lupa.LuaRuntime()
+    lua.execute(STUBS)
+    G = lua.globals()
+    same = lua.eval("function(a, b) return a == b end")
+    ns = lua.eval("{}")
+    load = lua.eval("function(code, ns) return assert(loadstring(code, '@Wildring.lua'))('Wildring', ns) end")
+    load((ROOT / "Wildring.lua").read_text(encoding="utf-8"), ns)
+    ev = lua.eval("function() for _, f in ipairs(frames) do if f.scripts.OnEvent and f.kind == 'Frame' "
+                  "and f.name == nil then return f end end end")
+    fire = lua.eval("function(f, ...) f.scripts.OnEvent(f, ...) end")
+    events = [f for f in lua.eval("frames").values() if f.scripts.OnEvent]
+    assert len(events) == 1, len(events)
+    E = events[0]
+
+    # a druid's bars: Wrath, Moonfire, Starfire on the main bar; heals and roots on the bottom-left
+    lua.execute("slots[1], slots[2], slots[3], slots[4] = 5176, 8921, 2912, 339 "
+                "slots[61], slots[62], slots[63] = 774, 8936, 5185")
+    fire(E, "ADDON_LOADED", "Wildring")
+    # Moonfire cast most, then Wrath: they take the two places at eye level
+    for spell, n in ((8921, 30), (5176, 20), (774, 9), (2912, 5)):
+        for _ in range(n):
+            fire(E, "UNIT_SPELLCAST_SUCCEEDED", "player", "guid", spell)
+    assert G.WildringChar.uses["Moonfire"] == 30 and G.WildringChar.uses["Wrath"] == 20
+    fire(E, "PLAYER_ENTERING_WORLD")
+    lua.execute("advance(1.1)")
+    assert G.WildringHeader.shown and G.drivers["combat"] == "[combat] 1; 0"
+    prox = {int(k): v for k, v in lua.eval("{}").items()}
+    btn = [G["WildringButton" + str(i)] for i in range(1, 8)]
+    by_name = {}
+    for b in btn:
+        assert b.attrs["type"] == "click" and b.attrs["useOnKeyDown"] is False
+        d = b.attrs["clickbutton"]
+        by_name[G.C_Spell.GetSpellName(G.slots[d.action])] = b
+    assert by_name["Moonfire"].entry.ang == 180 and by_name["Wrath"].entry.ang == 0, "the two most cast at eye level"
+    assert by_name["Rejuvenation"].entry.rank == 3 and by_name["Starfire"].entry.rank == 4
+    assert by_name["Moonfire"].w > by_name["Rejuvenation"].w > by_name["Healing Touch"].w * 0.99
+    assert same(by_name["Moonfire"].attrs["clickbutton"], G.ActionButton2)
+    print("ranked: the two most cast at eye level, each proxy clicks its own button on release")
+
+    # parked: Blizzard's bars, buffs, minimap and menu sit in a hidden frame
+    parked = G.MainActionBar.parent
+    assert not same(parked, G.UIParent) and not parked.shown
+    for n in ("MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer", "BagsBar"):
+        assert same(G[n].parent, parked), n
+
+    # at rest: Moonfire (180) at the left edge, Wrath (0) at the right; the moon at the top of the right crescent
+    H, W = 1080, 1920
+    left_edge = -(W / 2 - 0.04 * H)
+    assert abs(by_name["Moonfire"].x - left_edge) < 1 and abs(by_name["Wrath"].x + left_edge) < 1
+    # the secure snippet: in a fight every button lands exactly where the glide ends
+    snippet = G.WildringHeader.attrs["_onstate-combat"]
+    run = lua.eval("function(body, self, ns) local f = assert(loadstring('local self, newstate = ...\\n' .. body)) "
+                   "f(self, '1') end")
+    lua.execute("combat = true")
+    G.WildringButton1.protected = False                  # the snippet runs in the secure environment
+    for b in btn:
+        b.protected = False
+    G.WildringMoon.protected = False
+    run(snippet, G.WildringHeader, ns)
+    for b in btn:
+        fx, fy = ns.At(b.entry.ang, 1)
+        assert abs(b.x - fx) < 1e-6 and abs(b.y - fy) < 1e-6, (b.entry.ang, b.x, fx)
+        assert abs(math.hypot(b.x, b.y) - 0.35 * H) < 1e-6
+    assert abs(G.WildringMoon.y - 0.35 * H) < 1e-6 and abs(G.WildringMoon.x) < 1e-6
+    # and nothing insecure moves them in a fight
+    for b in btn:
+        b.protected = True
+    G.WildringMoon.protected = True
+    affecting = True
+    fire(E, "PLAYER_REGEN_DISABLED")
+    for _ in range(12):
+        lua.eval("function() for _, f in ipairs(frames) do if f.scripts.OnUpdate and f.shown then "
+                 "f.scripts.OnUpdate(f, 0.05) end end end")()
+    assert ns.char and lua.eval("true")
+    print("rest at the edges, a fight round you: the snippet and the glide agree; no secure move in combat")
+
+    # the fight ends: the ring waits for calm, and stays shut if the fight comes back
+    lua.execute("combat = false")
+    fire(E, "PLAYER_REGEN_ENABLED")
+    lua.execute("advance(1)")
+    lua.execute("combat = true")
+    fire(E, "PLAYER_REGEN_DISABLED")
+    lua.execute("advance(3)")
+    step = lua.eval("function() for _, f in ipairs(frames) do if f.scripts.OnUpdate and f.shown then "
+                    "f.scripts.OnUpdate(f, 0.05) end end end")
+    for _ in range(12):
+        step()
+    assert abs(by_name["Moonfire"].x - ns.At(180, 1)[0]) < 1e-6, "the fight came back: the ring stays shut"
+    lua.execute("combat = false")
+    fire(E, "PLAYER_REGEN_ENABLED")
+    lua.execute("advance(3.1)")
+    for _ in range(12):
+        step()
+    assert abs(by_name["Moonfire"].x - left_edge) < 1, by_name["Moonfire"].x
+    print("after a fight: opens only after calm seconds, not when the fight comes back")
+
+    # auras
+    lua.execute("""
+      known[1126], known[467] = true, true
+      buffs = {
+        { name = 'Mark of the Wild', duration = 3600, expirationTime = now + 3000, auraInstanceID = 1 },
+        { name = 'Clearcasting', duration = 15, expirationTime = now + 10, auraInstanceID = 2 },
+        { name = 'Well Fed', duration = 3600, expirationTime = now + 3000, auraInstanceID = 3, icon = 'food' },
+      }
+      debuffs = {
+        { name = 'Curse of Weakness', dispelName = 'Curse', duration = 120, expirationTime = now + 100, auraInstanceID = 4 },
+        { name = 'Rend', duration = 15, expirationTime = now + 9, auraInstanceID = 5 },
+      }""")
+    leaf_of, flower_of, harm, other = ns.ScanAuras()
+    looks = lua.eval("function(ns) local t = {} return t end")
+    leaves = [f for f in lua.eval("frames").values() if getattr(f, "look", None)]
+    by_look = {}
+    for f in leaves:
+        if f.shown:
+            by_look.setdefault(f.look, []).append(f)
+    assert "leaf_open" in by_look and "bud_scar" in by_look, sorted(by_look)          # MotW fresh; Thorns missing
+    assert by_look["flower_clearcasting"][0].ang == 188
+    assert "thorn_curse" in by_look and "thorn_plain" in by_look
+    assert len(other) == 1 and other[1].name == "Well Fed"
+    food = [f for f in lua.eval("frames").values() if f.slotted is True]
+    assert len(food) == 1 and not food[0].shown, "other buffs only on hover"
+    # Mark of the Wild past half: curled; in its last seconds: gold
+    lua.execute("buffs[1].expirationTime = now + 1500")
+    ns.ScanAuras()
+    assert any(f.look == "leaf_curl" and f.shown for f in lua.eval("frames").values())
+    lua.execute("buffs[1].expirationTime = now + 12")
+    ns.ScanAuras()
+    assert any(f.look == "leaf_gold" and f.shown for f in lua.eval("frames").values())
+    print("auras: open, curled, gold, bud scar; Clearcasting a flower; thorns by type; other buffs on hover")
+
+    # health beads: half health, half lit
+    ns.UpdateArcs()
+    beads = [x for x in lua.eval("textures").values() if str(x.path).endswith("dot")]
+    lit = [x for x in beads if x.alpha == 0.75]
+    assert len(beads) == 40 and len(lit) == 10 + 16, (len(beads), len(lit))      # health 50%, power 80%
+    print("health and power beads light up to the share left")
+
+    # switching off puts everything back; switching in a fight waits
+    lua.execute("combat = true")
+    G.SlashCmdList.WILDRING("off")
+    assert G.WildringHeader.shown and "after this fight" in G.printed[len(G.printed)]
+    lua.execute("combat = false")
+    fire(E, "PLAYER_REGEN_ENABLED")
+    assert not G.WildringHeader.shown
+    for n in ("MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer", "BagsBar"):
+        assert same(G[n].parent, G.UIParent), n
+    assert G.drivers["combat"] is None and G.WildringChar.off is True
+    G.SlashCmdList.WILDRING("")
+    assert G.WildringHeader.shown and same(G.MainActionBar.parent, parked)
+    print("off waits for the fight to end and puts every frame back; on parks them again")
+
+
+if __name__ == "__main__":
+    main()

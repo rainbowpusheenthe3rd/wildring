@@ -1,0 +1,46 @@
+# Wildring
+
+![At rest: the branch as two crescents at the screen's edges, in flower](docs/mock_peace.png)
+
+![In a fight: one wide ring round you, buffs as leaves and flowers, debuffs as thorns](docs/mock_combat.png)
+
+### A druid's interface as a braided branch round you: the middle of the screen stays a window onto the world, and you summon only what you need.
+
+Early and changing quickly: built to be played with and reshaped.
+
+## What you get
+
+- **The world, not the bars.** The default action bars, buffs, minimap, micro menu and bags step out of the way.
+  Every key you've bound still works exactly as before.
+- **Your spells round you, by how much you use them.** The two you cast most sit level with your eyes, either side
+  of you, strongest and largest; the next few fainter; the rarely used almost gone until you mouse over the branch.
+- **Two crescents at rest, one ring in a fight.** Out of combat the branch lies at the screen's edges, in flower.
+  When a fight starts it closes round you, bare; a few calm seconds after the fight it opens again.
+- **Buffs as leaves, debuffs as thorns.** Mark of the Wild, Thorns and Omen of Clarity are leaves on the branch:
+  open when fresh, curling past half, gold in the last seconds, and a bud scar where one you know is missing.
+  Clearcasting, Nature's Grace and Innervate open as flowers by your spells. Debuffs grow as thorns on the inner
+  edge, shaped by type (a hooked curse, a barbed poison); mouse over one for the details. Other buffs show while you
+  hover.
+- **Health and power** as two thin lines of beads inside the branch.
+- **The moon at the top** opens map, quests, bags, character, spellbook and the game menu, and closes after.
+- **One switch back.** `/wildring` swaps between this and the default interface (or bind a key: Key Bindings,
+  AddOns, Wildring).
+
+Commands: `/wildring` (switch), `/wildring on | off`, `/wildring relayout` (place the spells again by how often you
+cast them).
+
+<details>
+<summary>Art and development</summary>
+
+The branch, its flowers, leaves, thorns and the tokens are drawn in code by `tools/wildring_art.py` (the oak leaf is
+Shan'do's). The mockups in `docs/` were laid out and rendered in Blender over a Forever screenshot.
+
+For development, link the game's folder to this repo (a directory junction, run once):
+
+```powershell
+New-Item -ItemType Junction -Path "<WoW folder>\_forever_\Interface\AddOns\Wildring" -Target "<this repo>"
+```
+
+`tests/smoke_wildring.py` runs it against a stubbed game (`uv run --no-project --with lupa python tests/smoke_wildring.py`).
+
+</details>
