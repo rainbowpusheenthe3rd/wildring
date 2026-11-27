@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- Each button shows the key bound to it.
+- The XP bar and quest tracker are parked too; the moon's Quests token brings the tracker back.
+
+### Fixed
+- One place per spell: other ranks of a spell (Moonwater's three Wrath keys) no longer took the top places; they sit last, faintest.
+
+### Added (first build)
 - The ring: Blizzard's bars, buffs, minimap, micro menu and bags parked; your bound spells on a braided branch round you, ranked by how often you cast them.
 - Two crescents at the screen's edges at rest, one ring in a fight (placed by a secure state driver); opens again after three calm seconds.
 - Long buffs as leaves (open, curling, gold, bud scar), Clearcasting, Nature's Grace and Innervate as flowers, debuffs as thorns by type with tooltips; other buffs on hover.

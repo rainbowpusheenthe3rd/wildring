@@ -21,12 +21,26 @@ local _, ns = ...
 local DIR = "Interface\\AddOns\\Wildring\\art\\"
 
 -- Blizzard's buttons the ring can carry, bar by bar; and the frames it parks while it's on.
-local BARS = { { "ActionButton", 12 }, { "MultiBarBottomLeftButton", 12 }, { "MultiBarBottomRightButton", 12 },
-               { "MultiBarRightButton", 12 }, { "MultiBarLeftButton", 12 }, { "MultiBar5Button", 12 },
-               { "MultiBar6Button", 12 }, { "MultiBar7Button", 12 } }
+-- Each bar's binding command (Bindings.xml in Blizzard_ActionBar), so a button can show the key that presses it.
+local BARS = { { "ActionButton", 12, "ACTIONBUTTON" }, { "MultiBarBottomLeftButton", 12, "MULTIACTIONBAR1BUTTON" },
+               { "MultiBarBottomRightButton", 12, "MULTIACTIONBAR2BUTTON" },
+               { "MultiBarRightButton", 12, "MULTIACTIONBAR3BUTTON" }, { "MultiBarLeftButton", 12, "MULTIACTIONBAR4BUTTON" },
+               { "MultiBar5Button", 12, "MULTIACTIONBAR5BUTTON" }, { "MultiBar6Button", 12, "MULTIACTIONBAR6BUTTON" },
+               { "MultiBar7Button", 12, "MULTIACTIONBAR7BUTTON" } }
 local PARK = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
                "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "MicroMenuContainer",
-               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster" }
+               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster", "StatusTrackingBarManager",
+               "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer", "ObjectiveTrackerFrame" }
+
+--- A key as a short label: SHIFT-1 -> s1, CTRL-Q -> cQ, ALT-MOUSEWHEELUP -> aWu.
+local function Short(key)
+    if not key then return "" end
+    key = key:gsub("SHIFT%-", "s"):gsub("CTRL%-", "c"):gsub("ALT%-", "a")
+    key = key:gsub("MOUSEWHEELUP", "Wu"):gsub("MOUSEWHEELDOWN", "Wd"):gsub("BUTTON", "M")
+    key = key:gsub("NUMPAD", "n"):gsub("SPACE", "Sp")
+    return key
+end
+ns.Short = Short
 
 -- Where the spells sit by rank: the two most cast level with your eyes, either side; then outward in pairs.
 local ANGLES = { 180, 0 }
@@ -147,6 +161,10 @@ living:SetAllPoints()
 living:SetFrameStrata("LOW")
 living:Hide()
 local leaves, flowers, thorns, extras = {}, {}, {}, {}
+ns.keyf = CreateFrame("Frame", nil, UIParent)                -- the key labels
+ns.keyf:SetAllPoints()
+ns.keyf:SetFrameStrata("HIGH")
+ns.keyf:Hide()
 
 ----------------------------------------------------------------------------------------------- the spells
 local function SpellName(id)
@@ -218,6 +236,11 @@ local function Proxy(i)
         end
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+    -- the key that presses it, just under it; on a plain frame so it can stay readable when the button is faint
+    b.key = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.key:SetPoint("TOP", b, "BOTTOM", 0, -2)
+    b:HookScript("OnShow", function(self) self.key:Show() end)
+    b:HookScript("OnHide", function(self) self.key:Hide() end)
     b:Hide()
     return b
 end
@@ -234,9 +257,17 @@ local function Layout()
             if d and Filled(d.action) then
                 order = order + 1
                 local name = ActionSpell(d.action)
-                found[#found + 1] = { delegate = d, name = name, uses = name and char.uses[name] or 0, order = order }
+                found[#found + 1] = { delegate = d, name = name, uses = name and char.uses[name] or 0, order = order,
+                                      command = bar[3] .. n }
             end
         end
+    end
+    -- one place per spell: the first slot holding it (Moonwater's top rank); its other ranks go to the end,
+    -- still on the ring and still bound, but faintest
+    local seen = {}
+    for _, e in ipairs(found) do
+        if e.name and seen[e.name] then e.uses, e.extra = -1, true
+        elseif e.name then seen[e.name] = true end
     end
     table.sort(found, function(a, b)
         if a.uses ~= b.uses then return a.uses > b.uses end
@@ -245,7 +276,7 @@ local function Layout()
     wipe(entries)
     for rank = 1, math.min(#found, MAX) do
         local e = found[rank]
-        e.rank, e.tier, e.ang = rank, Tier(rank), ANGLES[rank]
+        e.rank, e.tier, e.ang = rank, e.extra and 4 or Tier(rank), ANGLES[rank]
         entries[rank] = e
         local b = proxies[rank] or Proxy(rank)
         proxies[rank] = b
@@ -293,7 +324,7 @@ moon:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
 -- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line.
 local TOKENS = {
     { "map", "Map", nil, "/run ToggleWorldMap()" },
-    { "quests", "Quests", "QuestLogMicroButton", "/run ToggleQuestLog()" },
+    { "quests", "Quests", nil, "/run Wildring_Quests()" },
     { "bags", "Bags", "MainMenuBarBackpackButton", "/run ToggleAllBags()" },
     { "character", "Character", "CharacterMicroButton", "/run ToggleCharacter('PaperDollFrame')" },
     { "spellbook", "Spellbook", "SpellbookMicroButton", nil },
@@ -405,7 +436,11 @@ ns.Place = Place
 function ns.Refresh()
     local rest = lerp(REST, 1, t)
     for _, b in ipairs(proxies) do
-        if b.entry then b:SetAlpha(hovering and 1 or OPACITY[b.entry.tier] * rest) end
+        if b.entry then
+            local a = hovering and 1 or OPACITY[b.entry.tier] * rest
+            b:SetAlpha(a)
+            b.key:SetAlpha(hovering and 1 or b.entry.tier <= 3 and math.max(a, 0.5) or 0.2)
+        end
     end
     for i = 1, 2 do
         halves[i]:SetAlpha(hovering and 0.6 or lerp(0.35, 0.22, t))
@@ -567,6 +602,7 @@ function ns.UpdateButtons()
     for _, b in ipairs(proxies) do
         local d = b.entry and b.delegate
         local action = d and d.action
+        if b.entry then b.key:SetText(Short((GetBindingKey(b.entry.command)))) end
         if action then
             local tex = C_ActionBar and C_ActionBar.GetActionTexture and C_ActionBar.GetActionTexture(action)
                 or (GetActionTexture and GetActionTexture(action))
@@ -618,6 +654,7 @@ function ns.Set(on)
         Park(true)
         header:Show()
         art:Show()
+        ns.keyf:Show()
         living:Show()
         RegisterStateDriver(header, "combat", "[combat] 1; 0")
         t = UnitAffectingCombat("player") and 1 or 0
@@ -631,12 +668,20 @@ function ns.Set(on)
         UnregisterStateDriver(header, "combat")
         header:Hide()
         art:Hide()
+        ns.keyf:Hide()
         living:Hide()
         Park(false)
     end
 end
 
 function Wildring_Toggle() ns.Set(char.off) end
+
+--- The Quests token: brings the quest tracker back from where it's parked, or parks it again.
+function Wildring_Quests()
+    local f = ObjectiveTrackerFrame
+    if not f or not originals[f] then return end
+    if f:GetParent() == parked then f:SetParent(originals[f]) else f:SetParent(parked) end
+end
 
 ----------------------------------------------------------------------------------------------- events
 local calmAt
@@ -646,7 +691,7 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISA
                      "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE",
                      "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
-                     "UI_SCALE_CHANGED" }) do
+                     "UI_SCALE_CHANGED", "UPDATE_BINDINGS" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local relayoutDue

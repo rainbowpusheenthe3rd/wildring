@@ -72,6 +72,7 @@ local function region(name)
   function r:HookScript(k, fn) self.scripts["hook" .. k] = fn end
   function r:CreateTexture() local x = region() textures[#textures + 1] = x return x end
   function r:CreateMaskTexture() return region() end
+  function r:CreateFontString() local x = region() function x:SetText(v) self.text = v end return x end
   function r:GetWidth() return self.w or 1920 end
   function r:GetHeight() return self.h or 1080 end
   return r
@@ -98,7 +99,7 @@ function UnregisterStateDriver(f, s) drivers[s] = nil end
 -- the action slots: what each holds, and the spells' names
 slots = {}
 spells = { [5176] = "Wrath", [8921] = "Moonfire", [2912] = "Starfire", [774] = "Rejuvenation", [8936] = "Regrowth",
-           [5185] = "Healing Touch", [339] = "Entangling Roots", [1126] = "Mark of the Wild", [467] = "Thorns" }
+           [5185] = "Healing Touch", [339] = "Entangling Roots", [1126] = "Mark of the Wild", [467] = "Thorns", [5177] = "Wrath", [5178] = "Wrath" }
 C_ActionBar = {
   HasAction = function(a) return slots[a] ~= nil end,
   GetActionTexture = function(a) return "icon" .. a end,
@@ -109,6 +110,8 @@ function GetActionInfo(a) if slots[a] then return "spell", slots[a] end end
 C_Spell = { GetSpellName = function(id) return spells[id] end }
 known = {}
 function IsPlayerSpell(id) return known[id] == true end
+binds = { ACTIONBUTTON1 = "1", ACTIONBUTTON2 = "SHIFT-2", MULTIACTIONBAR1BUTTON1 = "CTRL-Q" }
+function GetBindingKey(c) return binds[c] end
 -- Blizzard's buttons: the main bar holds slots 1-12, bottom-left 61-72
 for i = 1, 12 do
   local b = CreateFrame("CheckButton", "ActionButton" .. i) b.action = i
@@ -150,7 +153,7 @@ def main():
 
     # a druid's bars: Wrath, Moonfire, Starfire on the main bar; heals and roots on the bottom-left
     lua.execute("slots[1], slots[2], slots[3], slots[4] = 5176, 8921, 2912, 339 "
-                "slots[61], slots[62], slots[63] = 774, 8936, 5185")
+                "slots[61], slots[62], slots[63] = 774, 8936, 5185 slots[5], slots[6] = 5177, 5178")
     fire(E, "ADDON_LOADED", "Wildring")
     # Moonfire cast most, then Wrath: they take the two places at eye level
     for spell, n in ((8921, 30), (5176, 20), (774, 9), (2912, 5)):
@@ -161,17 +164,23 @@ def main():
     lua.execute("advance(1.1)")
     assert G.WildringHeader.shown and G.drivers["combat"] == "[combat] 1; 0"
     prox = {int(k): v for k, v in lua.eval("{}").items()}
-    btn = [G["WildringButton" + str(i)] for i in range(1, 8)]
+    btn = [G["WildringButton" + str(i)] for i in range(1, 10)]
+    wraths = [b for b in btn if G.C_Spell.GetSpellName(G.slots[b.attrs["clickbutton"].action]) == "Wrath"]
+    assert len(wraths) == 3 and sorted(b.entry.tier for b in wraths) == [1, 4, 4], "one place per spell; other ranks faintest"
+    assert [b.entry.rank for b in wraths if b.entry.tier == 4] == [8, 9]
     by_name = {}
     for b in btn:
         assert b.attrs["type"] == "click" and b.attrs["useOnKeyDown"] is False
         d = b.attrs["clickbutton"]
-        by_name[G.C_Spell.GetSpellName(G.slots[d.action])] = b
+        if not b.entry.extra:
+            by_name[G.C_Spell.GetSpellName(G.slots[d.action])] = b
     assert by_name["Moonfire"].entry.ang == 180 and by_name["Wrath"].entry.ang == 0, "the two most cast at eye level"
     assert by_name["Rejuvenation"].entry.rank == 3 and by_name["Starfire"].entry.rank == 4
     assert by_name["Moonfire"].w > by_name["Rejuvenation"].w > by_name["Healing Touch"].w * 0.99
     assert same(by_name["Moonfire"].attrs["clickbutton"], G.ActionButton2)
-    print("ranked: the two most cast at eye level, each proxy clicks its own button on release")
+    assert by_name["Moonfire"].key.text == "s2" and by_name["Wrath"].key.text == "1" and by_name["Rejuvenation"].key.text == "cQ"
+    assert by_name["Starfire"].key.text == ""
+    print("ranked: one place per spell, the two most cast at eye level, each with its key; proxies click on release")
 
     # parked: Blizzard's bars, buffs, minimap and menu sit in a hidden frame
     parked = G.MainActionBar.parent
