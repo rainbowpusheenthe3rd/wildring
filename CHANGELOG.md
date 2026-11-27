@@ -9,6 +9,7 @@
 - The ring's opacity: a slider from 20% to 200% (right-click the moon, or /wildring options).
 
 ### Fixed
+- Cooldowns, the global cooldown included, show on the ring: applied through Blizzard's own ActionButton_ApplyCooldown with the info whole, as its buttons do; one button failing no longer stops the others updating.
 - Health and mana beads now follow your real health and mana. The game hands both to addons sealed, so the old sum failed quietly and showed full; each bead now has a step curve the game evaluates on the sealed share (UnitHealthPercent / UnitPowerPercent), and the addon never sees the number.
 - Right-click a buff's leaf or flower (or a hovered buff) to remove it, as on the default buff frame (out of combat).
 - Aura reading in a fight, when the game seals buff names, fails quietly and leaves the leaves as they were.

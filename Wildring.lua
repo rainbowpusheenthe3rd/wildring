@@ -274,6 +274,9 @@ local function Proxy(i)
     b.glow:Hide()
     b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
     b.cd:SetAllPoints()
+    b.chargeCd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")   -- charges, as Blizzard's buttons have
+    b.chargeCd:SetAllPoints()
+    if b.chargeCd.SetDrawSwipe then b.chargeCd:SetDrawSwipe(false) end
     if b.cd.SetUseCircularEdge then b.cd:SetUseCircularEdge(true) end
     if b.cd.SetSwipeTexture then b.cd:SetSwipeTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
     b:SetScript("OnEnter", function(self)
@@ -742,7 +745,12 @@ end
 
 --- Icons, usability, cooldowns: read from each Blizzard button's current action.
 function ns.UpdateButtons()
-    for _, b in ipairs(proxies) do
+    for _, b in ipairs(proxies) do pcall(ns.UpdateButton, b) end
+end
+
+--- One button: its key, icon, usability and cooldown.
+function ns.UpdateButton(b)
+    do
         local d = b.entry and b.delegate
         local action = d and d.action
         if b.entry then b.key:SetText(Short((GetBindingKey(b.entry.command)))) end
@@ -762,9 +770,16 @@ function ns.UpdateButtons()
             if usable then b.icon:SetVertexColor(1, 1, 1)
             elseif noMana then b.icon:SetVertexColor(0.5, 0.5, 1)
             else b.icon:SetVertexColor(0.4, 0.4, 0.4) end
+            -- the cooldown, global cooldown included, applied exactly as Blizzard's own buttons do it
+            -- (ActionButton_UpdateCooldown): the info goes in whole, so its sealed times are never tested here
             if C_ActionBar and C_ActionBar.GetActionCooldown then
                 local cd = C_ActionBar.GetActionCooldown(action)
-                if cd then b.cd:SetCooldown(cd.startTime or 0, cd.duration or 0) end
+                local charges = C_ActionBar.GetActionCharges and C_ActionBar.GetActionCharges(action)
+                if ActionButton_ApplyCooldown then
+                    ActionButton_ApplyCooldown(b.cd, cd, b.chargeCd, charges)
+                elseif cd then
+                    b.cd:SetCooldown(cd.startTime, cd.duration)
+                end
             end
         end
     end

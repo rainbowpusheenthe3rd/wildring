@@ -212,6 +212,15 @@ def main():
     assert same(by_name["Moonfire"].attrs["clickbutton"], G.ActionButton2)
     assert by_name["Moonfire"].key.text == "s2" and by_name["Wrath"].key.text == "1" and by_name["Rejuvenation"].key.text == "cQ"
     assert by_name["Starfire"].key.text == ""
+    # cooldowns (the global one too) go to Blizzard's own ActionButton_ApplyCooldown, info whole, never tested here
+    lua.execute("applied = {} function ActionButton_ApplyCooldown(cd, info, charge) applied[#applied + 1] = { cd = cd, info = info, charge = charge } end "
+                "C_ActionBar.GetActionCooldown = function() return { startTime = now, duration = 1.5, isActive = true } end")
+    ns.UpdateButtons()
+    assert len(G.applied) == len(btn) and all(a.info.duration == 1.5 and a.charge for a in G.applied.values())
+    assert same(G.applied[1].cd, btn[0].cd)
+    lua.execute("C_ActionBar.GetActionCooldown = function() error('attempt to compare a secret value') end")
+    ns.UpdateButtons()                                    # one failing button never stops the others
+    lua.execute("C_ActionBar.GetActionCooldown = function() return { startTime = 0, duration = 0 } end")
     print("ranked: one place per spell, the two most cast at eye level, each with its key; proxies click on release")
 
     # parked: Blizzard's bars, buffs, minimap and menu sit in a hidden frame
