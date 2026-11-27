@@ -706,7 +706,31 @@ function ns.PlaceLiving(k)
 end
 
 --- The health and power beads: lit up to the share left. Quietly does nothing if the game hides the numbers.
+-- Diagnosis (27 Nov: in game the beads stay full in combat). Per state, how many updates ran, how many failed,
+-- the last error, and what the last update read (sealed or not), kept in WildringChar.diag; /wildring debug.
+-- Hypotheses: an error in combat stops the update; or no update runs in combat; or the curve hands back "full".
+local function Diag(fn)
+    local d = char.diag or {}
+    char.diag = d
+    local key = InCombatLockdown() and "fight" or "rest"
+    local s = d[key] or { runs = 0, errors = 0 }
+    d[key] = s
+    s.runs = s.runs + 1
+    local ok, err = pcall(fn, s)
+    if not ok then
+        s.errors = s.errors + 1
+        s.lastError = tostring(err)
+        s.errorAt = date("%H:%M:%S")
+    end
+end
+ns.Diag = Diag
+
 function ns.UpdateArcs()
+    if not char then return end
+    Diag(ns.DrawArcs)
+end
+
+function ns.DrawArcs(s)
     local kind = UnitPowerType("player")
     local prgb, hrgb = POWER_RGB[kind] or POWER_RGB[0], { 0.35, 0.75, 0.3 }
     if C_CurveUtil and C_CurveUtil.CreateCurve and UnitPowerPercent and UnitHealthPercent and CurveConstants then
@@ -721,6 +745,12 @@ function ns.UpdateArcs()
             arc.text:SetFormattedText("%.0f%%", pct(CurveConstants.ScaleTo100))
             arc.text:SetTextColor(rgb[1], rgb[2], rgb[3])
             arc.text:SetAlpha(pct(cv.text))
+            if s then
+                local v = pct(nil)
+                s.sealed = issecretvalue ~= nil and issecretvalue(v) or false
+                s.last = s.sealed and "sealed" or tostring(v)
+                s.at = date("%H:%M:%S")
+            end
         end
         show(arcs.health, function(c) return UnitHealthPercent("player", true, c) end, hrgb)
         show(arcs.power, function(c) return UnitPowerPercent("player", kind, false, c) end, prgb)
@@ -1083,6 +1113,11 @@ SlashCmdList.WILDRING = function(msg)
     if msg == "on" then ns.Set(true)
     elseif msg == "off" then ns.Set(false)
     elseif msg == "options" then ns.TogglePanel()
+    elseif msg == "debug" then
+        for _, k in ipairs({ "rest", "fight" }) do
+            local d = char.diag and char.diag[k]
+            print(("|cffa8d39fWildring|r %s: %s"):format(k, d and ("%d updates, %d errors; last read %s at %s; last error %s"):format(d.runs, d.errors, tostring(d.last), tostring(d.at), tostring(d.lastError)) or "nothing yet"))
+        end
     elseif msg == "minimap" then
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.minimap = not char.minimap

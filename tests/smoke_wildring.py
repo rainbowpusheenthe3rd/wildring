@@ -37,6 +37,7 @@ function advance(s)
   for i = #timers, 1, -1 do if timers[i].at <= now then due[#due + 1] = timers[i].fn table.remove(timers, i) end end
   for i = #due, 1, -1 do due[i]() end
 end
+date = os.date
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function hooksecurefunc(t, k, fn)
   if type(t) ~= "table" then return end
