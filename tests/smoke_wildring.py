@@ -42,6 +42,7 @@ function hooksecurefunc() end
 printed = {}
 function print(s) printed[#printed + 1] = s end
 SlashCmdList = {}
+UISpecialFrames = {}
 
 local function region(name)
   local r = { name = name or false, protected = false, look = false, slotted = false, shown = true, alpha = 1, attrs = {}, refs = {}, scripts = {}, points = {}, moves = 0 }
@@ -63,6 +64,8 @@ local function region(name)
     if combat and self.protected then error("moved a secure frame in combat: " .. tostring(self.name)) end
   end
   function r:SetAttribute(k, v) self.attrs[k] = v end
+  function r:SetValue(v) self.value = v if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end end
+  function r:IsMouseOver() return self.over == true end
   function r:GetAttribute(k) return self.attrs[k] end
   function r:SetFrameRef(k, v) self.refs[k] = v end
   function r:GetFrameRef(k) return self.refs[k] end
@@ -119,7 +122,7 @@ for i = 1, 12 do
 end
 for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer",
                      "BagsBar", "CharacterMicroButton", "QuestLogMicroButton", "MainMenuMicroButton",
-                     "SpellbookMicroButton", "MainMenuBarBackpackButton" }) do
+                     "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer" }) do
   local f = CreateFrame("Frame", n) f.parent = UIParent
 end
 -- auras
@@ -280,16 +283,46 @@ def main():
     assert len(beads) == 40 and len(lit) == 10 + 16, (len(beads), len(lit))      # health 50%, power 80%
     print("health and power beads light up to the share left")
 
+    # the XP bar stays, faint at rest and full under the mouse; the ring's opacity slider scales the resting ring
+    xp = G.MainStatusTrackingBarContainer
+    assert same(xp.parent, G.UIParent), "the XP bar isn't parked"
+    tick = lua.eval("function(n) for i = 1, n do for _, f in ipairs(frames) do if f.scripts.OnUpdate and f.shown then "
+                    "f.scripts.OnUpdate(f, 0.05) end end end end")
+    tick(40)
+    assert abs(xp.alpha - 0.2) < 1e-6, xp.alpha
+    xp.over = True
+    tick(40)
+    assert abs(xp.alpha - 1) < 1e-6, xp.alpha
+    xp.over = False
+    G.SlashCmdList.WILDRING("options")
+    assert G.WildringPanel.shown
+    G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 0.5)
+    assert G.WildringChar.opacity == 0.5
+    assert abs(by_name["Moonfire"].alpha - 0.8 * 0.55 * 0.5) < 1e-6, by_name["Moonfire"].alpha
+    G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 2)
+    assert abs(by_name["Moonfire"].alpha - 0.88) < 1e-6 and by_name["Healing Touch"].alpha <= 1
+    G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 1)
+    # the moon: a right-click opens the panel, never the tokens
+    body = G.WildringMoon.attrs["_onclick"]
+    clicked = lua.eval("function(body, self, button) assert(loadstring('local self, button = ...\\n' .. body))(self, button) end")
+    G.WildringTokens.shown = False
+    clicked(body, G.WildringMoon, "RightButton")
+    assert not G.WildringTokens.shown
+    clicked(body, G.WildringMoon, "LeftButton")
+    assert G.WildringTokens.shown
+    print("the XP bar fades and comes up under the mouse; the opacity slider scales the ring; right-click is the panel")
+
     # switching off puts everything back; switching in a fight waits
     lua.execute("combat = true")
     G.SlashCmdList.WILDRING("off")
-    assert G.WildringHeader.shown and "after this fight" in G.printed[len(G.printed)]
+    assert G.WildringHeader.shown and "after this fight" in G.printed[len(G.printed)], (G.WildringHeader.shown, list(G.printed.values()), lua.eval("combat"))
     lua.execute("combat = false")
     fire(E, "PLAYER_REGEN_ENABLED")
     assert not G.WildringHeader.shown
     for n in ("MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer", "BagsBar"):
         assert same(G[n].parent, G.UIParent), n
     assert G.drivers["combat"] is None and G.WildringChar.off is True
+    assert abs(xp.alpha - 1) < 1e-6, "off: the XP bar back to full"
     G.SlashCmdList.WILDRING("")
     assert G.WildringHeader.shown and same(G.MainActionBar.parent, parked)
     print("off waits for the fight to end and puts every frame back; on parks them again")

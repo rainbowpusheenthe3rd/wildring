@@ -4,7 +4,9 @@
 
 ### Added
 - Each button shows the key bound to it.
-- The XP bar and quest tracker are parked too; the moon's Quests token brings the tracker back.
+- The quest tracker is parked too; the moon's Quests token brings it back.
+- The XP bar stays, faint (20%) until the mouse is over it.
+- The ring's opacity: a slider from 20% to 200% (right-click the moon, or /wildring options).
 
 ### Fixed
 - One place per spell: other ranks of a spell (Moonwater's three Wrath keys) no longer took the top places; they sit last, faintest.

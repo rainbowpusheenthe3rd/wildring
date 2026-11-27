@@ -29,8 +29,10 @@ local BARS = { { "ActionButton", 12, "ACTIONBUTTON" }, { "MultiBarBottomLeftButt
                { "MultiBar7Button", 12, "MULTIACTIONBAR7BUTTON" } }
 local PARK = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
                "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "MicroMenuContainer",
-               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster", "StatusTrackingBarManager",
-               "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer", "ObjectiveTrackerFrame" }
+               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster", "ObjectiveTrackerFrame" }
+-- The XP and reputation bars stay, faint until the mouse is over them.
+local XPBARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
+local XP_REST = 0.2
 
 --- A key as a short label: SHIFT-1 -> s1, CTRL-Q -> cQ, ALT-MOUSEWHEELUP -> aWu.
 local function Short(key)
@@ -308,15 +310,21 @@ tokens:SetAllPoints()
 tokens:Hide()
 Ref(moon, "tokens", tokens)
 moon:SetAttribute("_onclick", [[
+    if button ~= "LeftButton" then return end
     local f = self:GetFrameRef("tokens")
     if f:IsShown() then f:Hide() else f:Show() end
 ]])
-moon:HookScript("OnClick", function() bloomOpen = tokens:IsShown() ns.Refresh() end)
+moon:HookScript("OnClick", function(_, button)
+    if button == "RightButton" then ns.TogglePanel() end
+    bloomOpen = tokens:IsShown()
+    ns.Refresh()
+end)
 moon:SetScript("OnEnter", function(self)
     ns.Hover()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Wildring")
     GameTooltip:AddLine("Map, quests, bags, character, spellbook, game menu", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: the ring's opacity", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 moon:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
@@ -433,20 +441,25 @@ end
 ns.Place = Place
 
 --- Opacity of everything for the current blend, hover and bloom.
+--- The ring's opacity slider (WildringChar.opacity, 20% to 200%) scales every resting opacity; hover is always full.
+local function Op(a) return math.min(1, a * ((char and char.opacity) or 1)) end
+ns.Op = Op
+
 function ns.Refresh()
     local rest = lerp(REST, 1, t)
     for _, b in ipairs(proxies) do
         if b.entry then
-            local a = hovering and 1 or OPACITY[b.entry.tier] * rest
+            local a = hovering and 1 or Op(OPACITY[b.entry.tier] * rest)
             b:SetAlpha(a)
-            b.key:SetAlpha(hovering and 1 or b.entry.tier <= 3 and math.max(a, 0.5) or 0.2)
+            b.key:SetAlpha(hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
         end
     end
     for i = 1, 2 do
-        halves[i]:SetAlpha(hovering and 0.6 or lerp(0.35, 0.22, t))
-        blooms[i]:SetAlpha((1 - t) * 0.75)
+        halves[i]:SetAlpha(hovering and 0.6 or Op(lerp(0.35, 0.22, t)))
+        blooms[i]:SetAlpha(Op((1 - t) * 0.75))
     end
-    moon:SetAlpha((hovering or bloomOpen) and 1 or lerp(0.45, 0.25, t))
+    moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, t)))
+    living:SetAlpha(hovering and 1 or Op(1))
     for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
 end
 
@@ -589,7 +602,7 @@ function ns.UpdateArcs()
         local lit = math.floor(share * ARC_N + 0.5)
         for i, bead in ipairs(arc.beads) do
             bead:SetVertexColor(rgb[1], rgb[2], rgb[3])
-            bead:SetAlpha(i <= lit and 0.75 or 0.12)
+            bead:SetAlpha(i <= lit and Op(0.75) or Op(0.12))
         end
     end
     fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), { 0.35, 0.75, 0.3 })
@@ -655,6 +668,7 @@ function ns.Set(on)
         header:Show()
         art:Show()
         ns.keyf:Show()
+        ns.XpFade(true)
         living:Show()
         RegisterStateDriver(header, "combat", "[combat] 1; 0")
         t = UnitAffectingCombat("player") and 1 or 0
@@ -669,12 +683,85 @@ function ns.Set(on)
         header:Hide()
         art:Hide()
         ns.keyf:Hide()
+        ns.XpFade(false)
         living:Hide()
         Park(false)
     end
 end
 
 function Wildring_Toggle() ns.Set(char.off) end
+
+-- The XP bar: faint at rest, full while the mouse is over it, eased so it doesn't blink. Off puts it back to full.
+local xpFader = CreateFrame("Frame")
+xpFader:Hide()
+xpFader.elapsed = 0
+xpFader:SetScript("OnUpdate", function(self, dt)
+    for _, name in ipairs(XPBARS) do
+        local f = _G[name]
+        if f and f.SetAlpha then
+            local want = (f.IsMouseOver and f:IsMouseOver()) and 1 or XP_REST
+            local now = f:GetAlpha()
+            f:SetAlpha(now + math.max(-dt * 3, math.min(dt * 3, want - now)))
+        end
+    end
+end)
+function ns.XpFade(on)
+    xpFader:SetShown(on)
+    if not on then
+        for _, name in ipairs(XPBARS) do local f = _G[name] if f and f.SetAlpha then f:SetAlpha(1) end end
+    end
+end
+
+-- A small panel (right-click the moon, or /wildring options): the ring's opacity.
+local panel
+function ns.TogglePanel()
+    if not panel then
+        panel = CreateFrame("Frame", "WildringPanel", UIParent)
+        panel:SetSize(240, 66)
+        panel:SetFrameStrata("DIALOG")
+        panel:EnableMouse(true)
+        panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0.2 * UIParent:GetHeight())
+        local bg = panel:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.05, 0.05, 0.12, 0.88)
+        local line = panel:CreateTexture(nil, "BORDER")
+        line:SetColorTexture(0.84, 0.87, 0.94, 0.7)
+        line:SetHeight(1)
+        line:SetPoint("TOPLEFT")
+        line:SetPoint("TOPRIGHT")
+        local name = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        name:SetPoint("TOPLEFT", 12, -10)
+        name:SetText("The ring's opacity")
+        local readout = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        readout:SetPoint("TOPRIGHT", -12, -10)
+        local sl = CreateFrame("Slider", nil, panel)
+        sl:SetOrientation("HORIZONTAL")
+        sl:SetSize(216, 16)
+        sl:SetPoint("TOPLEFT", 12, -30)
+        sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        sl:SetMinMaxValues(0.2, 2)
+        sl:SetValueStep(0.05)
+        if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+        local track = sl:CreateTexture(nil, "BACKGROUND")
+        track:SetColorTexture(0.84, 0.87, 0.94, 0.35)
+        track:SetHeight(2)
+        track:SetPoint("LEFT")
+        track:SetPoint("RIGHT")
+        sl:SetScript("OnValueChanged", function(_, v)
+            v = math.floor(v / 0.05 + 0.5) * 0.05
+            readout:SetText(("%d%%"):format(math.floor(v * 100 + 0.5)))
+            char.opacity = v
+            ns.Refresh()
+            ns.UpdateArcs()
+        end)
+        panel.slider = sl
+        table.insert(UISpecialFrames, "WildringPanel")       -- Escape closes it
+        panel:Hide()
+    end
+    if panel:IsShown() then panel:Hide() return end
+    panel.slider:SetValue(char.opacity or 1)
+    panel:Show()
+end
 
 --- The Quests token: brings the quest tracker back from where it's parked, or parks it again.
 function Wildring_Quests()
@@ -766,11 +853,12 @@ SlashCmdList.WILDRING = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "on" then ns.Set(true)
     elseif msg == "off" then ns.Set(false)
+    elseif msg == "options" then ns.TogglePanel()
     elseif msg == "relayout" then
         if Layout() then Place(t) ns.UpdateButtons() print("|cffa8d39fWildring|r: spells placed by how often you cast them") end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | relayout")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | relayout")
     end
 end
 
