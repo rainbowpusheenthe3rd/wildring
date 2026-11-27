@@ -38,7 +38,11 @@ function advance(s)
   for i = #due, 1, -1 do due[i]() end
 end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
-function hooksecurefunc() end
+function hooksecurefunc(t, k, fn)
+  if type(t) ~= "table" then return end
+  local old = t[k]
+  t[k] = function(...) local r = { old(...) } fn(...) return unpack(r) end
+end
 printed = {}
 function print(s) printed[#printed + 1] = s end
 SlashCmdList = {}
@@ -122,7 +126,7 @@ for i = 1, 12 do
 end
 for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer",
                      "BagsBar", "CharacterMicroButton", "QuestLogMicroButton", "MainMenuMicroButton",
-                     "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer" }) do
+                     "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer", "ObjectiveTrackerFrame" }) do
   local f = CreateFrame("Frame", n) f.parent = UIParent
 end
 -- auras
@@ -278,9 +282,25 @@ def main():
 
     # health beads: half health, half lit
     ns.UpdateArcs()
-    beads = [x for x in lua.eval("textures").values() if str(x.path).endswith("dot")]
-    lit = [x for x in beads if x.alpha == 0.75]
-    assert len(beads) == 40 and len(lit) == 10 + 16, (len(beads), len(lit))      # health 50%, power 80%
+    for arc, full, text in (("health", 10, "50%"), ("power", 16, "80%")):
+        beads = list(ns.arcs[arc].beads.values())
+        lit = [x for x in beads if str(x.path).endswith("dot")]
+        hollow = [x for x in beads if str(x.path).endswith("rim")]
+        assert len(lit) == full and len(hollow) == 20 - full, (arc, len(lit), len(hollow))
+        assert all(x.alpha >= 0.5 for x in hollow), "the beads still to come back are plain to see"
+        assert ns.arcs[arc].text.text == text, ns.arcs[arc].text.text
+    lua.execute("health = 100")
+    ns.UpdateArcs()
+    assert ns.arcs.health.text.text == "", "no readout when full"
+    # the quest tracker: hidden with the ring, kept hidden when Blizzard shows it again; the Quests token brings it back
+    tr = G.ObjectiveTrackerFrame
+    assert not tr.shown
+    tr.Show(tr)
+    assert not tr.shown, "Blizzard showed it again: still hidden"
+    G.Wildring_Quests()
+    assert tr.shown
+    G.Wildring_Quests()
+    assert not tr.shown
     print("health and power beads light up to the share left")
 
     # the XP bar stays, faint at rest and full under the mouse; the ring's opacity slider scales the resting ring
@@ -323,6 +343,7 @@ def main():
         assert same(G[n].parent, G.UIParent), n
     assert G.drivers["combat"] is None and G.WildringChar.off is True
     assert abs(xp.alpha - 1) < 1e-6, "off: the XP bar back to full"
+    assert G.ObjectiveTrackerFrame.shown, "off: the tracker back"
     G.SlashCmdList.WILDRING("")
     assert G.WildringHeader.shown and same(G.MainActionBar.parent, parked)
     print("off waits for the fight to end and puts every frame back; on parks them again")

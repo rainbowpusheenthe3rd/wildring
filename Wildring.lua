@@ -29,7 +29,7 @@ local BARS = { { "ActionButton", 12, "ACTIONBUTTON" }, { "MultiBarBottomLeftButt
                { "MultiBar7Button", 12, "MULTIACTIONBAR7BUTTON" } }
 local PARK = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
                "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "MicroMenuContainer",
-               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster", "ObjectiveTrackerFrame" }
+               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster" }
 -- The XP and reputation bars stay, faint until the mouse is over them.
 local XPBARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
 local XP_REST = 0.2
@@ -133,10 +133,12 @@ local ART_RING = 470 / 1024    -- the branch's radius in its texture, as a share
 
 -- Health (left, by your strongest spell) and power (right): beads just inside the branch.
 local ARC_N = 20
-local arcs = { health = { from = 206, to = 154, beads = {} }, power = { from = 334, to = 380, beads = {} } }
+local arcs = { health = { from = 214, to = 146, beads = {} }, power = { from = 326, to = 394, beads = {} } }
 for _, arc in pairs(arcs) do
     for i = 1, ARC_N do arc.beads[i] = Tex(art, "dot", "OVERLAY") end
+    arc.text = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")       -- the share left, when not full
 end
+ns.arcs = arcs
 
 -- A clickable living part (a leaf, flower or thorn) that shows its aura's tooltip.
 local function Part(parent)
@@ -431,10 +433,12 @@ local function Place(k)
     for _, arc in pairs(arcs) do
         for i, bead in ipairs(arc.beads) do
             local ang = arc.from + (arc.to - arc.from) * (i - 1) / (ARC_N - 1)
-            bead:SetSize(0.008 * H, 0.008 * H)
+            bead:SetSize(0.013 * H, 0.013 * H)
             bead:ClearAllPoints()
-            bead:SetPoint("CENTER", UIParent, "CENTER", At(ang, k, -0.045))
+            bead:SetPoint("CENTER", UIParent, "CENTER", At(ang, k, -0.08))
         end
+        arc.text:ClearAllPoints()
+        arc.text:SetPoint("CENTER", UIParent, "CENTER", At((arc.from + arc.to) / 2, k, -0.115))
     end
     ns.PlaceLiving(k)
 end
@@ -600,10 +604,15 @@ function ns.UpdateArcs()
     local function fill(arc, cur, max, rgb)
         local share = Safe(function() return cur / max end) or 1
         local lit = math.floor(share * ARC_N + 0.5)
+        -- a full bead for each twentieth you have, a hollow ring for each still to come back
         for i, bead in ipairs(arc.beads) do
+            bead:SetTexture(DIR .. (i <= lit and "dot" or "rim"))
             bead:SetVertexColor(rgb[1], rgb[2], rgb[3])
-            bead:SetAlpha(i <= lit and Op(0.75) or Op(0.12))
+            bead:SetAlpha(i <= lit and Op(0.85) or Op(0.6))
         end
+        arc.text:SetText(share < 0.995 and ("%d%%"):format(math.floor(share * 100 + 0.5)) or "")
+        arc.text:SetTextColor(rgb[1], rgb[2], rgb[3])
+        arc.text:SetAlpha(Op(0.9))
     end
     fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), { 0.35, 0.75, 0.3 })
     local kind = UnitPowerType("player")
@@ -619,6 +628,12 @@ function ns.UpdateButtons()
         if action then
             local tex = C_ActionBar and C_ActionBar.GetActionTexture and C_ActionBar.GetActionTexture(action)
                 or (GetActionTexture and GetActionTexture(action))
+            -- a macro with no icon of its own (the red question mark) shows the spell it casts
+            if (not tex or tex == 134400 or (type(tex) == "string" and tex:find("QuestionMark"))) and C_Spell
+                and C_Spell.GetSpellTexture then
+                local name = ActionSpell(action)
+                tex = (name and C_Spell.GetSpellTexture(name)) or tex
+            end
             b.icon:SetTexture(tex)
             local usable, noMana
             if C_ActionBar and C_ActionBar.IsUsableAction then usable, noMana = C_ActionBar.IsUsableAction(action)
@@ -669,6 +684,7 @@ function ns.Set(on)
         art:Show()
         ns.keyf:Show()
         ns.XpFade(true)
+        ns.Tracker(true)
         living:Show()
         RegisterStateDriver(header, "combat", "[combat] 1; 0")
         t = UnitAffectingCombat("player") and 1 or 0
@@ -684,6 +700,7 @@ function ns.Set(on)
         art:Hide()
         ns.keyf:Hide()
         ns.XpFade(false)
+        ns.Tracker(false)
         living:Hide()
         Park(false)
     end
@@ -765,9 +782,23 @@ end
 
 --- The Quests token: brings the quest tracker back from where it's parked, or parks it again.
 function Wildring_Quests()
+    ns.Tracker(not ns.trackerHidden)
+end
+
+--- Hides or shows the quest tracker. Parking it didn't hold (in game, 27 Nov: Blizzard's layout put it back), so
+-- it's hidden, and kept hidden whenever Blizzard shows it again, until the Quests token or switching off.
+function ns.Tracker(hide)
     local f = ObjectiveTrackerFrame
-    if not f or not originals[f] then return end
-    if f:GetParent() == parked then f:SetParent(originals[f]) else f:SetParent(parked) end
+    if not f then return end
+    if not ns.trackerHooked then
+        ns.trackerHooked = true
+        hooksecurefunc(f, "Show", function(self) if ns.trackerHidden then self:Hide() end end)
+        if f.SetShown then
+            hooksecurefunc(f, "SetShown", function(self, v) if v and ns.trackerHidden then self:Hide() end end)
+        end
+    end
+    ns.trackerHidden = hide
+    if hide then f:Hide() else f:Show() end
 end
 
 ----------------------------------------------------------------------------------------------- events
