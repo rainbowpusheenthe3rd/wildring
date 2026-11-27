@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- A Minimap switch (right-click the moon, or /wildring minimap): the minimap comes back for herbing and mining, translucent at rest (its own slider, 20% to 100%) and full under the mouse. Off by default.
 - Each button shows the key bound to it.
 - The quest tracker is parked too; the moon's Quests token brings it back.
 - The XP bar stays, faint (20%) until the mouse is over it.

@@ -29,10 +29,12 @@ local BARS = { { "ActionButton", 12, "ACTIONBUTTON" }, { "MultiBarBottomLeftButt
                { "MultiBar7Button", 12, "MULTIACTIONBAR7BUTTON" } }
 local PARK = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
                "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "MicroMenuContainer",
-               "BagsBar", "BuffFrame", "DebuffFrame", "MinimapCluster" }
+               "BagsBar", "BuffFrame", "DebuffFrame" }       -- the minimap: ns.Minimap, a switch of its own
 -- The XP and reputation bars stay, faint until the mouse is over them.
 local XPBARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
 local XP_REST = 0.2
+ns.FADED = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer",
+             "MinimapCluster" }
 
 --- A key as a short label: SHIFT-1 -> s1, CTRL-Q -> cQ, ALT-MOUSEWHEELUP -> aWu.
 local function Short(key)
@@ -820,6 +822,7 @@ function ns.Set(on)
         art:Show()
         ns.keyf:Show()
         ns.XpFade(true)
+        ns.Minimap()
         ns.Tracker(true)
         living:Show()
         RegisterStateDriver(header, "combat", "[combat] 1; 0")
@@ -836,6 +839,7 @@ function ns.Set(on)
         art:Hide()
         ns.keyf:Hide()
         ns.XpFade(false)
+        ns.Minimap()
         ns.Tracker(false)
         living:Hide()
         ns.SyncCancels()
@@ -850,10 +854,11 @@ local xpFader = CreateFrame("Frame")
 xpFader:Hide()
 xpFader.elapsed = 0
 xpFader:SetScript("OnUpdate", function(self, dt)
-    for _, name in ipairs(XPBARS) do
+    for _, name in ipairs(ns.FADED) do
         local f = _G[name]
-        if f and f.SetAlpha then
-            local want = (f.IsMouseOver and f:IsMouseOver()) and 1 or XP_REST
+        if f and f.SetAlpha and (name ~= "MinimapCluster" or char.minimap) then
+            local rest = name == "MinimapCluster" and (char.mapAlpha or 0.6) or XP_REST
+            local want = (f.IsMouseOver and f:IsMouseOver()) and 1 or rest
             local now = f:GetAlpha()
             f:SetAlpha(now + math.max(-dt * 3, math.min(dt * 3, want - now)))
         end
@@ -862,16 +867,29 @@ end)
 function ns.XpFade(on)
     xpFader:SetShown(on)
     if not on then
-        for _, name in ipairs(XPBARS) do local f = _G[name] if f and f.SetAlpha then f:SetAlpha(1) end end
+        for _, name in ipairs(ns.FADED) do local f = _G[name] if f and f.SetAlpha then f:SetAlpha(1) end end
     end
 end
 
--- A small panel (right-click the moon, or /wildring options): the ring's opacity.
+-- The minimap: parked with the rest by default; switched on (for herbing and mining, where its tracking dots are
+-- the point) it stays, translucent at rest and full under the mouse, like the XP bar.
+function ns.Minimap()
+    local f = MinimapCluster
+    if not f or InCombatLockdown() then return end
+    if char.off or char.minimap then
+        if ns.mapParent then f:SetParent(ns.mapParent) ns.mapParent = nil end
+        if char.off then f:SetAlpha(1) end
+    else
+        if not ns.mapParent then ns.mapParent = f:GetParent() end
+        f:SetParent(parked)
+    end
+end
+
+-- A small panel (right-click the moon, or /wildring options): the ring's opacity, the minimap and its opacity.
 local panel
 function ns.TogglePanel()
     if not panel then
         panel = CreateFrame("Frame", "WildringPanel", UIParent)
-        panel:SetSize(240, 66)
         panel:SetFrameStrata("DIALOG")
         panel:EnableMouse(true)
         panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0.2 * UIParent:GetHeight())
@@ -883,37 +901,80 @@ function ns.TogglePanel()
         line:SetHeight(1)
         line:SetPoint("TOPLEFT")
         line:SetPoint("TOPRIGHT")
-        local name = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        name:SetPoint("TOPLEFT", 12, -10)
-        name:SetText("The ring's opacity")
-        local readout = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        readout:SetPoint("TOPRIGHT", -12, -10)
-        local sl = CreateFrame("Slider", nil, panel)
-        sl:SetOrientation("HORIZONTAL")
-        sl:SetSize(216, 16)
-        sl:SetPoint("TOPLEFT", 12, -30)
-        sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-        sl:SetMinMaxValues(0.2, 2)
-        sl:SetValueStep(0.05)
-        if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
-        local track = sl:CreateTexture(nil, "BACKGROUND")
-        track:SetColorTexture(0.84, 0.87, 0.94, 0.35)
-        track:SetHeight(2)
-        track:SetPoint("LEFT")
-        track:SetPoint("RIGHT")
-        sl:SetScript("OnValueChanged", function(_, v)
-            v = math.floor(v / 0.05 + 0.5) * 0.05
-            readout:SetText(("%d%%"):format(math.floor(v * 100 + 0.5)))
+        local y, rows = -10, {}
+        local function Slider(label, lo, hi, get, set)
+            local name = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            name:SetPoint("TOPLEFT", 12, y)
+            name:SetText(label)
+            local readout = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            readout:SetPoint("TOPRIGHT", -12, y)
+            local sl = CreateFrame("Slider", nil, panel)
+            sl:SetOrientation("HORIZONTAL")
+            sl:SetSize(216, 16)
+            sl:SetPoint("TOPLEFT", 12, y - 20)
+            sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+            sl:SetMinMaxValues(lo, hi)
+            sl:SetValueStep(0.05)
+            if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+            local track = sl:CreateTexture(nil, "BACKGROUND")
+            track:SetColorTexture(0.84, 0.87, 0.94, 0.35)
+            track:SetHeight(2)
+            track:SetPoint("LEFT")
+            track:SetPoint("RIGHT")
+            sl:SetScript("OnValueChanged", function(_, v)
+                v = math.floor(v / 0.05 + 0.5) * 0.05
+                readout:SetText(("%d%%"):format(math.floor(v * 100 + 0.5)))
+                if not panel.quiet then set(v) end
+            end)
+            sl.Refresh = function() sl:SetValue(get()) end
+            rows[#rows + 1] = sl
+            y = y - 46
+            return sl
+        end
+        local function Toggle(label, get, set)
+            local b = CreateFrame("Button", nil, panel)
+            b:SetSize(216, 18)
+            b:SetPoint("TOPLEFT", 12, y)
+            b.box = b:CreateTexture(nil, "BORDER")
+            b.box:SetSize(12, 12)
+            b.box:SetPoint("LEFT")
+            b.box:SetColorTexture(0.84, 0.87, 0.94, 0.3)
+            b.mark = b:CreateTexture(nil, "ARTWORK")
+            b.mark:SetSize(8, 8)
+            b.mark:SetPoint("CENTER", b.box)
+            b.mark:SetColorTexture(0.84, 0.87, 0.94, 1)
+            b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            b.text:SetPoint("LEFT", b.box, "RIGHT", 6, 0)
+            b.text:SetText(label)
+            b:SetScript("OnClick", function() set(not get()) panel.Refresh() end)
+            b.Refresh = function() b.mark:SetShown(get() and true or false) end
+            rows[#rows + 1] = b
+            y = y - 26
+            return b
+        end
+        panel.slider = Slider("The ring's opacity", 0.2, 2, function() return char.opacity or 1 end, function(v)
             char.opacity = v
             ns.Refresh()
             ns.UpdateArcs()
         end)
-        panel.slider = sl
+        panel.minimap = Toggle("Minimap (for herbs and ore)", function() return char.minimap end, function(v)
+            if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
+            char.minimap = v
+            ns.Minimap()
+        end)
+        panel.mapSlider = Slider("Minimap at rest", 0.2, 1, function() return char.mapAlpha or 0.6 end,
+            function(v) char.mapAlpha = v end)
+        panel:SetSize(240, -y + 4)
+        function panel.Refresh()
+            panel.quiet = true
+            for _, r in ipairs(rows) do r.Refresh() end
+            panel.quiet = false
+        end
         table.insert(UISpecialFrames, "WildringPanel")       -- Escape closes it
         panel:Hide()
     end
     if panel:IsShown() then panel:Hide() return end
-    panel.slider:SetValue(char.opacity or 1)
+    panel.Refresh()
     panel:Show()
 end
 
@@ -1022,11 +1083,15 @@ SlashCmdList.WILDRING = function(msg)
     if msg == "on" then ns.Set(true)
     elseif msg == "off" then ns.Set(false)
     elseif msg == "options" then ns.TogglePanel()
+    elseif msg == "minimap" then
+        if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
+        char.minimap = not char.minimap
+        ns.Minimap()
     elseif msg == "relayout" then
         if Layout() then Place(t) ns.UpdateButtons() print("|cffa8d39fWildring|r: spells placed by how often you cast them") end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | relayout")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | minimap | relayout")
     end
 end
 

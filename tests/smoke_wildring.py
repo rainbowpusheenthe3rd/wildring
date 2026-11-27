@@ -374,7 +374,24 @@ def main():
     G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 2)
     assert abs(by_name["Moonfire"].alpha - 0.88) < 1e-6 and by_name["Healing Touch"].alpha <= 1
     G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 1)
-    # the moon: a right-click opens the panel, never the tokens
+    # the minimap: parked by default; switched on in the panel it comes back translucent, full under the mouse
+    mm = G.MinimapCluster
+    assert same(mm.parent, parked)
+    G.WildringPanel.minimap.scripts.OnClick(G.WildringPanel.minimap)
+    assert G.WildringChar.minimap is True and same(mm.parent, G.UIParent)
+    tick(40)
+    assert abs(mm.alpha - 0.6) < 1e-6, mm.alpha
+    G.WildringPanel.mapSlider.SetValue(G.WildringPanel.mapSlider, 0.3)
+    tick(40)
+    assert abs(mm.alpha - 0.3) < 1e-6, mm.alpha
+    mm.over = True
+    tick(40)
+    assert abs(mm.alpha - 1) < 1e-6
+    mm.over = False
+    G.SlashCmdList.WILDRING("minimap")
+    assert G.WildringChar.minimap is False and same(mm.parent, parked), (G.WildringChar.minimap, lua.eval("combat"), list(G.printed.values())[-2:])
+    G.SlashCmdList.WILDRING("minimap")
+    assert same(mm.parent, G.UIParent)    # the moon: a right-click opens the panel, never the tokens
     body = G.WildringMoon.attrs["_onclick"]
     clicked = lua.eval("function(body, self, button) assert(loadstring('local self, button = ...\\n' .. body))(self, button) end")
     G.WildringTokens.shown = False

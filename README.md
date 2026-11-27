@@ -23,12 +23,13 @@ Early and changing quickly: built to be played with and reshaped.
   hover.
 - **Health and power** as two thin lines of beads inside the branch.
 - **The moon at the top** opens map, quests, bags, character, spellbook and the game menu, and closes after.
-  Right-click it for the ring's opacity, from 20% to 200%.
+  Right-click it for the ring's opacity (20% to 200%) and the minimap switch: on for herbing and mining, it rests
+  translucent (its own slider) and comes up full under the mouse.
 - **The XP bar stays**, faint until the mouse is over it.
 - **One switch back.** `/wildring` swaps between this and the default interface (or bind a key: Key Bindings,
   AddOns, Wildring).
 
-Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the opacity slider), `/wildring relayout` (place the spells again by how often you
+Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring relayout` (place the spells again by how often you
 cast them).
 
 <details>
