@@ -128,12 +128,24 @@ COPY = ["leaf_open", "leaf_curl", "leaf_gold", "bud_scar", "flower_clearcasting"
         "spellbook", "game_menu"]
 
 
+def grey_leaves():
+    """Grey copies of the open and curled leaf, so the addon can tint them from bright green to dark brown."""
+    for name in ("leaf_open", "leaf_curl"):
+        im = Image.open(MOCK / f"{name}.png").convert("RGBA")
+        lum = im.convert("L")
+        lo, hi = lum.getextrema()
+        lum = lum.point(lambda v: int(110 + 145 * (v - lo) / max(1, hi - lo)))
+        out = Image.merge("RGBA", (lum, lum, lum, im.getchannel("A")))
+        save(out, name + "_w", 128)
+
+
 def main():
     ART.mkdir(parents=True, exist_ok=True)
     branch()
     bloom()
     small()
     extra_thorns()
+    grey_leaves()
     for name in COPY:
         save(Image.open(MOCK / f"{name}.png").convert("RGBA"), name, 128)
     save(leaf_img(), "leaf", 64)

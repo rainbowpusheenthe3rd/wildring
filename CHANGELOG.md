@@ -9,6 +9,12 @@
 - The ring's opacity: a slider from 20% to 200% (right-click the moon, or /wildring options).
 
 ### Fixed
+- Health and mana beads now follow your real health and mana. The game hands both to addons sealed, so the old sum failed quietly and showed full; each bead now has a step curve the game evaluates on the sealed share (UnitHealthPercent / UnitPowerPercent), and the addon never sees the number.
+- Right-click a buff's leaf or flower (or a hovered buff) to remove it, as on the default buff frame (out of combat).
+- Aura reading in a fight, when the game seals buff names, fails quietly and leaves the leaves as they were.
+
+### Changed
+- Long-buff leaves fade from bright green to dark brown as they run down (and curl past half), in place of the gold.
 - Health and mana you can read at a glance: larger beads further inside the branch, a hollow ring for each twentieth still to come back, and the share left as a number when not full.
 - The quest tracker stays hidden (parking it didn't hold); the Quests token brings it back.
 - Macros with no icon of their own show the spell they cast, not a red question mark.

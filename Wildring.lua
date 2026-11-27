@@ -133,12 +133,44 @@ local ART_RING = 470 / 1024    -- the branch's radius in its texture, as a share
 
 -- Health (left, by your strongest spell) and power (right): beads just inside the branch.
 local ARC_N = 20
-local arcs = { health = { from = 214, to = 146, beads = {} }, power = { from = 326, to = 394, beads = {} } }
+local arcs = { health = { from = 214, to = 146, beads = {}, hollow = {} },
+               power = { from = 326, to = 394, beads = {}, hollow = {} } }
 for _, arc in pairs(arcs) do
-    for i = 1, ARC_N do arc.beads[i] = Tex(art, "dot", "OVERLAY") end
+    for i = 1, ARC_N do
+        arc.beads[i] = Tex(art, "dot", "OVERLAY")          -- a twentieth you have
+        arc.hollow[i] = Tex(art, "rim", "OVERLAY")         -- a twentieth still to come back
+    end
     arc.text = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")       -- the share left, when not full
 end
 ns.arcs = arcs
+
+-- Your health and mana reach addons sealed ("secret"): the game's own widgets can show them, addon arithmetic
+-- can't touch them (Forever's API docs: UnitHealth SecretReturns; UnitPower SecretWhenUnitPowerRestricted; in game
+-- 27 Nov the beads never moved). So each bead gets a step curve, and the game evaluates it on the sealed share:
+-- UnitHealthPercent / UnitPowerPercent(..., curve) hands back the bead's opacity, which SetAlpha accepts sealed.
+-- The addon never sees the number. Rebuilt when the opacity slider moves.
+local curves, curvesAt
+local function Step(at, below, above)
+    local c = C_CurveUtil.CreateCurve()
+    c:SetType(Enum.LuaCurveType.Step)
+    c:AddPoint(0, below)
+    c:AddPoint(math.max(0, at - 0.0001), below)
+    c:AddPoint(at, above)
+    c:AddPoint(1, above)
+    return c
+end
+local function Curves()
+    local op = (char and char.opacity) or 1
+    if curves and curvesAt == op then return curves end
+    curves, curvesAt = { solid = {}, hollow = {} }, op
+    for i = 1, ARC_N do
+        local at = (i - 0.5) / ARC_N                       -- bead i is yours once you have most of its twentieth
+        curves.solid[i] = Step(at, 0, math.min(1, 0.85 * op))
+        curves.hollow[i] = Step(at, math.min(1, 0.6 * op), 0)
+    end
+    curves.text = Step(0.995, math.min(1, 0.9 * op), 0)    -- the number only when you're not full
+    return curves
+end
 
 -- A clickable living part (a leaf, flower or thorn) that shows its aura's tooltip.
 local function Part(parent)
@@ -154,11 +186,25 @@ local function Part(parent)
         local fn = self.harmful and GameTooltip.SetUnitDebuffByAuraInstanceID or GameTooltip.SetUnitBuffByAuraInstanceID
         if fn and id then fn(GameTooltip, "player", id, filter)
         elseif self.index then GameTooltip:SetUnitAura("player", self.index, filter) end
+        if self.cancel and self.cancel:IsShown() then GameTooltip:AddLine("Right-click to remove", 0.7, 0.7, 0.7) end
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
     f:Hide()
     return f
+end
+
+-- Removing a buff is protected, so a buff's part gets a secure twin over it that cancels it on a right-click.
+-- The twin can only be set up, moved, shown or hidden out of combat; ns.SyncCancels does that.
+local function Canceller(part)
+    local c = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    c:SetFrameStrata("LOW")
+    c:RegisterForClicks("RightButtonUp")
+    c:SetAttribute("type2", "cancelaura")
+    c:SetScript("OnEnter", function() part:GetScript("OnEnter")(part) end)
+    c:SetScript("OnLeave", function() part:GetScript("OnLeave")(part) end)
+    c:Hide()
+    part.cancel = c
 end
 local living = CreateFrame("Frame", nil, UIParent)          -- leaves, flowers, thorns: hoverable, not secure
 living:SetAllPoints()
@@ -431,11 +477,13 @@ local function Place(k)
         moon:SetPoint("CENTER", header, "CENTER", At(k > 0.5 and 90 or 88, k))
     end
     for _, arc in pairs(arcs) do
-        for i, bead in ipairs(arc.beads) do
+        for i = 1, ARC_N do
             local ang = arc.from + (arc.to - arc.from) * (i - 1) / (ARC_N - 1)
-            bead:SetSize(0.013 * H, 0.013 * H)
-            bead:ClearAllPoints()
-            bead:SetPoint("CENTER", UIParent, "CENTER", At(ang, k, -0.08))
+            for _, bead in ipairs({ arc.beads[i], arc.hollow[i] }) do
+                bead:SetSize(0.013 * H, 0.013 * H)
+                bead:ClearAllPoints()
+                bead:SetPoint("CENTER", UIParent, "CENTER", At(ang, k, -0.08))
+            end
         end
         arc.text:ClearAllPoints()
         arc.text:SetPoint("CENTER", UIParent, "CENTER", At((arc.from + arc.to) / 2, k, -0.115))
@@ -465,6 +513,7 @@ function ns.Refresh()
     moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, t)))
     living:SetAlpha(hovering and 1 or Op(1))
     for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
+    ns.SyncCancels()
 end
 
 local unhoverAt
@@ -498,8 +547,11 @@ end
 ns.GlideTo = GlideTo
 
 ----------------------------------------------------------------------------------------------- the auras
-local function Pool(list, i, parent)
-    list[i] = list[i] or Part(parent)
+local function Pool(list, i, parent, cancellable)
+    if not list[i] then
+        list[i] = Part(parent)
+        if cancellable then Canceller(list[i]) end
+    end
     return list[i]
 end
 
@@ -507,10 +559,44 @@ local function Safe(f, ...)
     local ok, a, b = pcall(f, ...)
     if ok then return a, b end
 end
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
 
---- Reads your auras into leaves, flowers, thorns and the hover-only rest.
+-- A long buff's leaf, from fresh to nearly gone: bright green to dark brown (its art is grey, tinted here).
+local FRESH, SPENT = { 0.55, 0.95, 0.38 }, { 0.36, 0.21, 0.09 }
+
+--- Sets each buff's secure twin over its part: the buff's name to cancel, its place, shown with the part.
+-- Out of combat only; in a fight the twins stay as they were.
+function ns.SyncCancels()
+    if InCombatLockdown() then return end
+    for _, list in ipairs({ leaves, flowers, extras }) do
+        for _, f in ipairs(list) do
+            local c, a = f.cancel, f.aura
+            if c then
+                local name = a and a.name
+                if f:IsVisible() and name and not Secret(name) and f.ang then
+                    c:SetAttribute("spell", name)
+                    local w = f:GetWidth()
+                    c:SetSize(w, w)
+                    c:ClearAllPoints()
+                    c:SetPoint("CENTER", UIParent, "CENTER", f.x or 0, f.y or 0)
+                    c:Show()
+                else
+                    c:Hide()
+                end
+            end
+        end
+    end
+end
+
+--- Reads your auras into leaves, flowers, thorns and the hover-only rest. In a fight the game may seal buff
+-- names and times (Manabloom found this 9 Nov); then the parts stay as they last were.
 function ns.ScanAuras()
     if not char or char.off then return end
+    local ok, a, b, c, d = pcall(ns.ReadAuras)
+    if ok then return a, b, c, d end
+end
+
+function ns.ReadAuras()
     local now = GetTime()
     local leafOf, flowerOf, harm, other = {}, {}, {}, {}
     local idx = 0
@@ -531,29 +617,42 @@ function ns.ScanAuras()
         harm[#harm + 1] = a
     end, true)
 
-    -- long buffs: open, curling past half, gold in the last seconds; a bud scar if you know it but lack it
+    -- long buffs: open, curling past half, bright green to dark brown as they run down (darkest in the last
+    -- seconds); a bud scar if you know it but lack it
     for i, l in ipairs(LEAVES) do
-        local f = Pool(leaves, i, living)
+        local f = Pool(leaves, i, living, true)
         local a = leafOf[l[1]]
         f.ang, f.aura, f.index, f.harmful = l[3], a, a and a._index, false
-        local look
+        local look, frac
         if a then
             local left = Safe(function() return a.expirationTime - now end)
-            local frac = Safe(function() return (a.expirationTime - now) / a.duration end)
-            if left and left > 0 and left <= GOLD_AT then look = "leaf_gold"
-            elseif frac and frac <= 0.5 then look = "leaf_curl"
-            else look = "leaf_open" end
+            frac = Safe(function() return (a.expirationTime - now) / a.duration end)
+            if frac and frac ~= frac then frac = nil end                        -- no duration: always fresh
+            if left and left > 0 and left <= GOLD_AT then frac = 0 end
+            look = (frac and frac <= 0.5) and "leaf_curl_w" or "leaf_open_w"
+            frac = frac or 1
         elseif (IsPlayerSpell and IsPlayerSpell(l[2])) or (IsSpellKnown and IsSpellKnown(l[2])) then
             look = "bud_scar"
         end
-        f.look = look
-        if look then f.tex:SetTexture(DIR .. look) f:Show() else f:Hide() end
+        f.look, f.frac = look, frac
+        if look then
+            f.tex:SetTexture(DIR .. look)
+            if frac then
+                local k = math.max(0, math.min(1, frac))
+                f.tex:SetVertexColor(lerp(SPENT[1], FRESH[1], k), lerp(SPENT[2], FRESH[2], k), lerp(SPENT[3], FRESH[3], k))
+            else
+                f.tex:SetVertexColor(1, 1, 1)
+            end
+            f:Show()
+        else
+            f:Hide()
+        end
     end
     -- short buffs that matter: a flower by the spell
     local i = 0
     for name, fl in pairs(FLOWERS) do
         i = i + 1
-        local f = Pool(flowers, i, living)
+        local f = Pool(flowers, i, living, true)
         local a = flowerOf[name]
         f.ang, f.aura, f.index, f.harmful, f.look = fl[2], a, a and a._index, false, fl[1]
         f.tex:SetTexture(DIR .. fl[1])
@@ -575,7 +674,7 @@ function ns.ScanAuras()
     end
     -- everything else: small round icons inside the top of the ring, only while you hover
     for j = 1, math.max(#other, #extras) do
-        local f = Pool(extras, j, living)
+        local f = Pool(extras, j, living, true)
         local a = other[j]
         f.ang, f.aura, f.index, f.harmful = 120 - (j - 1) * 8, a, a and a._index, false
         if a then f.tex:SetTexture(a.icon) end
@@ -583,6 +682,7 @@ function ns.ScanAuras()
         f:SetShown(hovering and f.slotted)
     end
     ns.PlaceLiving(t)
+    ns.SyncCancels()
     return leafOf, flowerOf, harm, other
 end
 
@@ -591,7 +691,8 @@ function ns.PlaceLiving(k)
     local function put(f, size, dr)
         f:SetSize(size * H, size * H)
         f:ClearAllPoints()
-        f:SetPoint("CENTER", UIParent, "CENTER", At(f.ang, k, dr))
+        f.x, f.y = At(f.ang, k, dr)
+        f:SetPoint("CENTER", UIParent, "CENTER", f.x, f.y)
     end
     for _, f in ipairs(leaves) do if f.ang then put(f, f.look == "bud_scar" and 0.022 or 0.04, 0.025) end end
     for _, f in ipairs(flowers) do if f.ang then put(f, 0.042, 0.075) end end
@@ -601,22 +702,42 @@ end
 
 --- The health and power beads: lit up to the share left. Quietly does nothing if the game hides the numbers.
 function ns.UpdateArcs()
+    local kind = UnitPowerType("player")
+    local prgb, hrgb = POWER_RGB[kind] or POWER_RGB[0], { 0.35, 0.75, 0.3 }
+    if C_CurveUtil and C_CurveUtil.CreateCurve and UnitPowerPercent and UnitHealthPercent and CurveConstants then
+        local cv = Curves()
+        local function show(arc, pct, rgb)
+            for i = 1, ARC_N do
+                arc.beads[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
+                arc.beads[i]:SetAlpha(pct(cv.solid[i]))
+                arc.hollow[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
+                arc.hollow[i]:SetAlpha(pct(cv.hollow[i]))
+            end
+            arc.text:SetFormattedText("%.0f%%", pct(CurveConstants.ScaleTo100))
+            arc.text:SetTextColor(rgb[1], rgb[2], rgb[3])
+            arc.text:SetAlpha(pct(cv.text))
+        end
+        show(arcs.health, function(c) return UnitHealthPercent("player", true, c) end, hrgb)
+        show(arcs.power, function(c) return UnitPowerPercent("player", kind, false, c) end, prgb)
+        return
+    end
+    -- a client without curves: plain numbers
     local function fill(arc, cur, max, rgb)
         local share = Safe(function() return cur / max end) or 1
         local lit = math.floor(share * ARC_N + 0.5)
         -- a full bead for each twentieth you have, a hollow ring for each still to come back
-        for i, bead in ipairs(arc.beads) do
-            bead:SetTexture(DIR .. (i <= lit and "dot" or "rim"))
-            bead:SetVertexColor(rgb[1], rgb[2], rgb[3])
-            bead:SetAlpha(i <= lit and Op(0.85) or Op(0.6))
+        for i = 1, ARC_N do
+            arc.beads[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
+            arc.beads[i]:SetAlpha(i <= lit and Op(0.85) or 0)
+            arc.hollow[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
+            arc.hollow[i]:SetAlpha(i <= lit and 0 or Op(0.6))
         end
         arc.text:SetText(share < 0.995 and ("%d%%"):format(math.floor(share * 100 + 0.5)) or "")
         arc.text:SetTextColor(rgb[1], rgb[2], rgb[3])
         arc.text:SetAlpha(Op(0.9))
     end
-    fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), { 0.35, 0.75, 0.3 })
-    local kind = UnitPowerType("player")
-    fill(arcs.power, UnitPower("player"), UnitPowerMax("player"), POWER_RGB[kind] or POWER_RGB[0])
+    fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), hrgb)
+    fill(arcs.power, UnitPower("player"), UnitPowerMax("player"), prgb)
 end
 
 --- Icons, usability, cooldowns: read from each Blizzard button's current action.
@@ -702,6 +823,7 @@ function ns.Set(on)
         ns.XpFade(false)
         ns.Tracker(false)
         living:Hide()
+        ns.SyncCancels()
         Park(false)
     end
 end
@@ -805,7 +927,7 @@ end
 local calmAt
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-                     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_AURA", "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE",
+                     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_AURA", "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
                      "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE",
                      "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
@@ -850,7 +972,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         end)
     elseif e == "UNIT_AURA" then
         if a1 == "player" then ns.ScanAuras() end
-    elseif e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" or e == "UNIT_POWER_UPDATE" or e == "UNIT_MAXPOWER"
+    elseif e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" or e == "UNIT_POWER_UPDATE" or e == "UNIT_POWER_FREQUENT" or e == "UNIT_MAXPOWER"
         or e == "UNIT_DISPLAYPOWER" then
         if a1 == "player" then ns.UpdateArcs() end
     elseif e == "ACTIONBAR_SLOT_CHANGED" then

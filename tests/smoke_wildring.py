@@ -49,8 +49,8 @@ SlashCmdList = {}
 UISpecialFrames = {}
 
 local function region(name)
-  local r = { name = name or false, protected = false, look = false, slotted = false, shown = true, alpha = 1, attrs = {}, refs = {}, scripts = {}, points = {}, moves = 0 }
-  setmetatable(r, { __index = function() return function() end end })
+  local r = { name = name or false, protected = false, look = false, slotted = false, aura = false, cancel = false, frac = false, shown = true, alpha = 1, attrs = {}, refs = {}, scripts = {}, points = {}, moves = 0 }
+  setmetatable(r, { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return function() end end end })
   function r:Show() self.shown = true end
   function r:Hide() self.shown = false end
   function r:SetShown(v) self.shown = v and true or false end
@@ -70,6 +70,8 @@ local function region(name)
   function r:SetAttribute(k, v) self.attrs[k] = v end
   function r:SetValue(v) self.value = v if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end end
   function r:IsMouseOver() return self.over == true end
+  function r:IsVisible() return self.shown and (self.parent == nil or self.parent == false or self.parent.IsVisible == nil or self.parent:IsVisible()) end
+  function r:GetScript(k) return self.scripts[k] end
   function r:GetAttribute(k) return self.attrs[k] end
   function r:SetFrameRef(k, v) self.refs[k] = v end
   function r:GetFrameRef(k) return self.refs[k] end
@@ -79,7 +81,7 @@ local function region(name)
   function r:HookScript(k, fn) self.scripts["hook" .. k] = fn end
   function r:CreateTexture() local x = region() textures[#textures + 1] = x return x end
   function r:CreateMaskTexture() return region() end
-  function r:CreateFontString() local x = region() function x:SetText(v) self.text = v end return x end
+  function r:CreateFontString() local x = region() function x:SetText(v) self.text = v end function x:SetFormattedText(f, ...) self.text = f:format(...) end return x end
   function r:GetWidth() return self.w or 1920 end
   function r:GetHeight() return self.h or 1080 end
   return r
@@ -140,6 +142,29 @@ function UnitHealthMax() return healthMax end
 function UnitPower() return 80 end
 function UnitPowerMax() return 100 end
 function UnitPowerType() return 0 end
+-- curves, as Forever's C_CurveUtil: a step holds the value of the last point at or before x; linear interpolates
+Enum = { LuaCurveType = { Linear = 0, Step = 1 } }
+C_CurveUtil = { CreateCurve = function()
+  local c = { pts = {}, kind = 0 }
+  function c:SetType(k) self.kind = k end
+  function c:AddPoint(x, y) self.pts[#self.pts + 1] = { x, y } table.sort(self.pts, function(a, b) return a[1] < b[1] end) end
+  function c:Evaluate(x)
+    local p = self.pts
+    if x <= p[1][1] then return p[1][2] end
+    for i = #p, 1, -1 do
+      if x >= p[i][1] then
+        if self.kind == 1 or i == #p then return p[i][2] end
+        local a, b = p[i], p[i + 1]
+        return a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1])
+      end
+    end
+  end
+  return c
+end }
+CurveConstants = { ScaleTo100 = C_CurveUtil.CreateCurve() }
+CurveConstants.ScaleTo100:AddPoint(0, 0) CurveConstants.ScaleTo100:AddPoint(1, 100)
+function UnitHealthPercent(_, _, c) local x = health / healthMax return c and c:Evaluate(x) or x end
+function UnitPowerPercent(_, _, _, c) local x = 80 / 100 return c and c:Evaluate(x) or x end
 """
 
 
@@ -259,39 +284,57 @@ def main():
         { name = 'Rend', duration = 15, expirationTime = now + 9, auraInstanceID = 5 },
       }""")
     leaf_of, flower_of, harm, other = ns.ScanAuras()
-    looks = lua.eval("function(ns) local t = {} return t end")
-    leaves = [f for f in lua.eval("frames").values() if getattr(f, "look", None)]
+    parts = lambda: [f for f in lua.eval("frames").values() if f.look and f.shown]
     by_look = {}
-    for f in leaves:
-        if f.shown:
-            by_look.setdefault(f.look, []).append(f)
-    assert "leaf_open" in by_look and "bud_scar" in by_look, sorted(by_look)          # MotW fresh; Thorns missing
+    for f in parts():
+        by_look.setdefault(f.look, []).append(f)
+    assert "leaf_open_w" in by_look and "bud_scar" in by_look, sorted(by_look)        # MotW fresh; Thorns missing
+    motw = by_look["leaf_open_w"][0]
+    fresh_g = motw.tex.rgb[2]
+    assert fresh_g > 0.8, ("fresh: bright green", fresh_g)
     assert by_look["flower_clearcasting"][0].ang == 188
     assert "thorn_curse" in by_look and "thorn_plain" in by_look
     assert len(other) == 1 and other[1].name == "Well Fed"
     food = [f for f in lua.eval("frames").values() if f.slotted is True]
     assert len(food) == 1 and not food[0].shown, "other buffs only on hover"
-    # Mark of the Wild past half: curled; in its last seconds: gold
+    # right-click removes a buff: each buff part has a secure twin set to cancel it by name; none for debuffs
+    tw = motw.cancel
+    assert tw.shown and tw.attrs["type2"] == "cancelaura" and tw.attrs["spell"] == "Mark of the Wild"
+    assert abs(tw.x - motw.x) < 1e-6 and abs(tw.y - motw.y) < 1e-6
+    assert by_look["flower_clearcasting"][0].cancel.attrs["spell"] == "Clearcasting"
+    assert not food[0].cancel.shown, "the hover-only buffs' twins show only while they do"
+    assert all(not f.cancel for f in by_look["thorn_curse"])
+    # Mark of the Wild past half: curled and browner; in its last seconds: curled, dark brown
     lua.execute("buffs[1].expirationTime = now + 1500")
     ns.ScanAuras()
-    assert any(f.look == "leaf_curl" and f.shown for f in lua.eval("frames").values())
+    half = [f for f in parts() if f.look == "leaf_curl_w"][0]
+    assert 0.5 < half.tex.rgb[2] < fresh_g, half.tex.rgb[2]
     lua.execute("buffs[1].expirationTime = now + 12")
     ns.ScanAuras()
-    assert any(f.look == "leaf_gold" and f.shown for f in lua.eval("frames").values())
-    print("auras: open, curled, gold, bud scar; Clearcasting a flower; thorns by type; other buffs on hover")
+    end = [f for f in parts() if f.look == "leaf_curl_w"][0]
+    assert [round(v, 3) for v in end.tex.rgb.values()] == [0.36, 0.21, 0.09], list(end.tex.rgb.values())
+    # in a fight the game may seal the auras: the scan fails quietly and the parts stay as they were
+    lua.execute("realEach = AuraUtil.ForEachAura AuraUtil.ForEachAura = function() error('Auras cannot be accessed when secret') end")
+    assert ns.ScanAuras() is None and end.shown and end.look == "leaf_curl_w"
+    lua.execute("AuraUtil.ForEachAura = realEach")
+    print("auras: leaves curl and go green to dark brown, bud scar; flowers; thorns by type; right-click removes a buff")
 
-    # health beads: half health, half lit
+    # health and mana: the game evaluates each bead's step curve on the sealed share; the addon never divides
+    lua.execute("UnitHealth = function() error('attempt to perform arithmetic on a secret number value') end "
+                "UnitPower = UnitHealth")
     ns.UpdateArcs()
     for arc, full, text in (("health", 10, "50%"), ("power", 16, "80%")):
-        beads = list(ns.arcs[arc].beads.values())
-        lit = [x for x in beads if str(x.path).endswith("dot")]
-        hollow = [x for x in beads if str(x.path).endswith("rim")]
-        assert len(lit) == full and len(hollow) == 20 - full, (arc, len(lit), len(hollow))
-        assert all(x.alpha >= 0.5 for x in hollow), "the beads still to come back are plain to see"
-        assert ns.arcs[arc].text.text == text, ns.arcs[arc].text.text
+        solid = [x.alpha for x in ns.arcs[arc].beads.values()]
+        hollow = [x.alpha for x in ns.arcs[arc].hollow.values()]
+        assert sum(1 for a in solid if a > 0) == full and all(a == 0 for a in solid[full:]), (arc, solid)
+        assert sum(1 for a in hollow if a > 0) == 20 - full and all(a >= 0.5 for a in hollow[full:]), (arc, hollow)
+        assert ns.arcs[arc].text.text == text and ns.arcs[arc].text.alpha > 0.5, ns.arcs[arc].text.text
     lua.execute("health = 100")
     ns.UpdateArcs()
-    assert ns.arcs.health.text.text == "", "no readout when full"
+    assert ns.arcs.health.text.alpha == 0, "no readout when full"
+    lua.execute("health = 7")
+    ns.UpdateArcs()
+    assert sum(1 for x in ns.arcs.health.beads.values() if x.alpha > 0) == 1, "7%: one bead (the first is yours at 2.5%)"
     # the quest tracker: hidden with the ring, kept hidden when Blizzard shows it again; the Quests token brings it back
     tr = G.ObjectiveTrackerFrame
     assert not tr.shown
@@ -344,6 +387,7 @@ def main():
     assert G.drivers["combat"] is None and G.WildringChar.off is True
     assert abs(xp.alpha - 1) < 1e-6, "off: the XP bar back to full"
     assert G.ObjectiveTrackerFrame.shown, "off: the tracker back"
+    assert not motw.cancel.shown, "off: no invisible buff twins left to click"
     G.SlashCmdList.WILDRING("")
     assert G.WildringHeader.shown and same(G.MainActionBar.parent, parked)
     print("off waits for the fight to end and puts every frame back; on parks them again")
