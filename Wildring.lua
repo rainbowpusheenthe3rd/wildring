@@ -137,6 +137,9 @@ local parked = CreateFrame("Frame")
 parked:Hide()
 local header = CreateFrame("Frame", "WildringHeader", UIParent, "SecureHandlerStateTemplate")
 header:SetAllPoints()
+-- the whole ring draws under the game's windows (quest text, gossip, bags, character): 28 Nov, the labels lay
+-- over a quest's text
+header:SetFrameStrata("LOW")
 header:Hide()
 local art = CreateFrame("Frame", nil, UIParent)            -- the branch and its living parts: never clickable
 art:SetAllPoints()
@@ -284,7 +287,8 @@ living:Hide()
 local leaves, flowers, thorns, extras = {}, {}, {}, {}
 ns.keyf = CreateFrame("Frame", nil, UIParent)                -- the key labels
 ns.keyf:SetAllPoints()
-ns.keyf:SetFrameStrata("HIGH")
+ns.keyf:SetFrameStrata("LOW")                               -- under the game's windows, like the ring
+ns.keyf:SetFrameLevel((header:GetFrameLevel() or 1) + 30)   -- but over the ring's own buttons
 ns.keyf:Hide()
 
 ----------------------------------------------------------------------------------------------- the spells
