@@ -325,7 +325,9 @@ local function Proxy(i)
     if b.cd.SetUseCircularEdge then b.cd:SetUseCircularEdge(true) end
     if b.cd.SetSwipeTexture then b.cd:SetSwipeTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
     b:SetScript("OnEnter", function(self)
+        ns.hoverName = self.entry and self.entry.name           -- its lower ranks come out
         ns.Hover()
+        ns.Refresh()
         local d = self.delegate
         if d and d.action then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -431,9 +433,10 @@ local function Layout()
             if m then
                 sats[x.name] = (sats[x.name] or 0) + 1
                 local k = sats[x.name]
-                local side = k % 2 == 1 and -1 or 1                  -- alternate either side, then further out
+                -- in a short line inward from its spell, past the health and power beads (at -0.08), a button
+                -- apart (28 Nov, 00:17: side by side they sat on the beads and on each other)
                 placed[x.e] = placed[x.e] or {}
-                placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang + side * 6 * math.ceil(k / 2), dr = -0.07,
+                placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang, dr = -0.14 - 0.05 * (k - 1),
                                    extra = true, name = x.name, command = x.e.command }
             end
         end
@@ -682,11 +685,12 @@ function ns.Refresh()
     local rest = lerp(REST, 1, t)
     for _, b in ipairs(proxies) do
         if b.entry then
-            -- a lower rank (a satellite inside the branch) only shows while you hover the ring
-            local a = hovering and 1 or (b.entry.extra and 0) or Op(OPACITY[b.entry.tier] * rest)
+            -- a lower rank (a satellite inside the branch) only shows while you hover its own spell (or it)
+            local hide = b.entry.extra and not (hovering and ns.hoverName == b.entry.name)
+            local a = hide and 0 or hovering and 1 or Op(OPACITY[b.entry.tier] * rest)
             b:SetAlpha(a)
-            b.key:SetAlpha(hovering and 1 or (b.entry.extra and 0) or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
-            b.rankText:SetAlpha(hovering and 1 or (b.entry.extra and 0) or math.max(a, Op(0.45)))
+            b.key:SetAlpha(hide and 0 or hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
+            b.rankText:SetAlpha(hide and 0 or hovering and 1 or math.max(a, Op(0.45)))
         elseif b.places then
             b:SetAlpha(0)
             b.key:SetAlpha(0)
@@ -714,7 +718,7 @@ end
 function ns.Unhover()
     unhoverAt = GetTime() + 0.3
     C_Timer.After(0.35, function()
-        if unhoverAt and GetTime() >= unhoverAt then hovering = false unhoverAt = nil ns.Refresh() end
+        if unhoverAt and GetTime() >= unhoverAt then hovering, ns.hoverName, unhoverAt = false, nil, nil ns.Refresh() end
     end)
 end
 
