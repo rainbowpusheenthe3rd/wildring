@@ -265,9 +265,10 @@ def main():
         assert same(G[n].parent, parked), n
     # Blizzard's buff frame stays (it can read auras in combat; addons can't): under you, inside the ring
     bf = G.BuffFrame
-    assert same(bf.parent, G.UIParent) and bf.x == 0 and abs(bf.y + 0.19 * 1080) < 1e-6, (bf.x, bf.y)
+    unit_xy = ((-0.20 + 0.12) * 1080, (-0.06 - 0.035) * 1080)            # under your head, the row ending past your numbers
+    assert same(bf.parent, G.UIParent) and abs(bf.x - unit_xy[0]) < 1e-6 and abs(bf.y - unit_xy[1]) < 1e-6, (bf.x, bf.y)
     bf.SetPoint(bf, "TOPRIGHT", G.UIParent, "TOPRIGHT", -205, -13)       # Edit Mode puts it back: held
-    assert bf.x == 0 and abs(bf.y + 0.19 * 1080) < 1e-6, (bf.x, bf.y)
+    assert abs(bf.x - unit_xy[0]) < 1e-6 and abs(bf.y - unit_xy[1]) < 1e-6, (bf.x, bf.y)
     # but a frame you move yourself in Edit Mode stays where you put it, from then on
     tf = G.TargetFrame
     lua.execute("EditModeManagerFrame = { IsShown = function() return true end }")
@@ -296,13 +297,13 @@ def main():
         fx, fy = ns.At(b.entry.ang, 1, b.entry.dr)
         assert abs(b.x - fx) < 1e-6 and abs(b.y - fy) < 1e-6, (b.entry.ang, b.x, fx)
         cy = ns.At(0, 1)[1]                                                    # the ring's centre (it sits a bit low)
-        assert abs(math.hypot(b.x, b.y - cy) - (0.35 + b.entry.dr) * H) < 1e-6  # satellites inside, in line
-    assert abs(G.WildringMoon.y - (0.35 - 0.06) * H) < 1e-6 and abs(G.WildringMoon.x) < 1e-6   # ring 6% low by default
+        assert abs(math.hypot(b.x, b.y - cy) - (0.42 + b.entry.dr) * H) < 1e-6  # satellites inside, in line
+    assert abs(G.WildringMoon.y - (0.42 - 0.06) * H) < 1e-6 and abs(G.WildringMoon.x) < 1e-6   # ring 6% low by default
     # the height slider moves the ring, the secure places with it
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = false")
     G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.1)
-    assert abs(G.WildringChar.lift + 0.1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.35 - 0.1) * H) < 1e-6
+    assert abs(G.WildringChar.lift + 0.1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.42 - 0.1) * H) < 1e-6
     G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.06)
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = true")
@@ -461,6 +462,20 @@ def main():
         (ns.arcs.health.value.text, ns.arcs.power.value.text)
     assert same(G.PlayerFrame.parent, parked) and G.WildringHead.shown
     assert G.WildringHead.level.text == 26
+    # health: red, amber, yellow, light green, dark green by what's left; mana blue, brighter as it fills
+    ra = lambda ramp, share: [round(v, 2) for v in ns.RampAt(ramp, share).values()]
+    assert ra(ns.HEALTH_RAMP, 1) == [0.12, 0.58, 0.18] and ra(ns.HEALTH_RAMP, 0.5) == [1.0, 0.88, 0.2]
+    assert ra(ns.HEALTH_RAMP, 0) == [0.86, 0.14, 0.1] and ra(ns.HEALTH_RAMP, 0.25) == [1.0, 0.55, 0.1]
+    low, high = ra(ns.MANA_RAMP, 0.1), ra(ns.MANA_RAMP, 0.9)
+    assert low[2] > low[0] and high[2] > high[0] and sum(high) > sum(low), "mana stays blue, brighter when full"
+    # the ring in a fight: 42% of the height by default, and its slider
+    assert abs(ns.RFight() - 0.42) < 1e-9
+    G.SlashCmdList.WILDRING("options")
+    lua.execute("combat = false")
+    G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 0.46)
+    assert abs(ns.RFight() - 0.46) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.46 - 0.06) * 1080) < 1e-6
+    G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 0.42)
+    G.SlashCmdList.WILDRING("options")
     # a buff leaf turns through autumn: green, gold, orange, rust, dark brown
     lc = lambda share: [round(v, 2) for v in ns.LeafColour(share)]
     assert lc(1) == [0.55, 0.95, 0.38] and lc(0.6) == [1.0, 0.76, 0.22] and lc(0.35) == [0.93, 0.4, 0.08]

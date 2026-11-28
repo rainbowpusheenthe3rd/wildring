@@ -64,11 +64,16 @@ local CALM = 3                -- seconds out of combat before the ring opens aga
 local GLIDE = 0.4             -- seconds to close or open
 
 -- The ring's shape, as shares of the screen's height: one ring in a fight, two crescents at rest.
-local R_FIGHT, R_REST, EDGE = 0.35, 0.28, 0.04
+-- In a fight the ring closes to RFight() (WildringChar.fightR): 0.42 by default (28 Nov: at 0.35 it came in so
+-- far it felt suffocating), with a slider in the wisp's panel.
+local R_FIGHT, R_REST, EDGE = 0.42, 0.28, 0.04
 -- The ring's height: its centre above (+) or below (-) the screen's, as a share of the height. A little below by
 -- default (28 Nov: with the minimap on, it and Homeland's wreath sat over the top of the right crescent); the
 -- wisp's panel has a slider (WildringChar.lift).
 local LIFT_DEFAULT = -0.06
+-- Your unit (head, numbers, buffs) sits this far left of centre, as a share of the height (28 Nov: "inline and
+-- not a million miles away from the healthbar"; in a fight the health beads are at about -0.27).
+local UNIT_X = -0.20
 ns.SHAPE = { fight = R_FIGHT, rest = R_REST, edge = EDGE }
 
 local FLOWERS = { ["Clearcasting"] = { "flower_clearcasting", 188 }, ["Nature's Grace"] = { "flower_natures_grace", 352 },
@@ -85,6 +90,8 @@ ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
 
 local char                    -- WildringChar: on/off and how often you cast each spell, by name
 local function Lift() return (char and char.lift) or LIFT_DEFAULT end
+local function RFight() return (char and char.fightR) or R_FIGHT end
+ns.RFight = RFight
 local W, H = 1920, 1080
 local t, goal = 0, 0          -- 0 at rest, 1 in a fight; where the ring is and where it's going
 local hovering, bloomOpen = false, false
@@ -103,7 +110,7 @@ local function lerp(a, b, k) return a + (b - a) * k end
 local function At(ang, k, dr)
     local a = ang % 360
     local left = a > 90 and a <= 270
-    local rRest, rFight = R_REST * H, R_FIGHT * H
+    local rRest, rFight = R_REST * H, RFight() * H
     local cxRest = (W / 2 - EDGE * H - rRest) * (left and -1 or 1)
     local cx, r = lerp(cxRest, 0, k), lerp(rRest, rFight, k) + (dr or 0) * H
     local rad = math.rad(ang)
@@ -149,8 +156,8 @@ for _, arc in pairs(arcs) do
         arc.hollow[i] = Tex(art, "rim", "OVERLAY")         -- a twentieth still to come back
     end
     arc.text = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")       -- the share left, when not full
-    arc.value = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")      -- the real numbers: 1450 / 1500
-    arc.value:SetPoint("TOP", arc.text, "BOTTOM", 0, -2)
+    -- the real numbers (1450 / 1500): beside your head, in the unit left of you (Place puts them there)
+    arc.value = art:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 end
 ns.arcs = arcs
 
@@ -160,6 +167,37 @@ ns.arcs = arcs
 -- UnitHealthPercent / UnitPowerPercent(..., curve) hands back the bead's opacity, which SetAlpha accepts sealed.
 -- The addon never sees the number. Rebuilt when the opacity slider moves.
 local curves, curvesAt
+
+-- Health by how much is left: red when nearly gone, amber, yellow, light green, dark green when full (28 Nov:
+-- Luke). Mana stays blue, darker as it empties, brighter as it fills. Stops: share left, colour.
+local HEALTH_RAMP = {
+    { 0.00, { 0.86, 0.14, 0.10 } },     -- red
+    { 0.25, { 1.00, 0.55, 0.10 } },     -- amber
+    { 0.50, { 1.00, 0.88, 0.20 } },     -- yellow
+    { 0.75, { 0.55, 0.90, 0.35 } },     -- light green
+    { 1.00, { 0.12, 0.58, 0.18 } },     -- dark green
+}
+local MANA_RAMP = {
+    { 0.00, { 0.10, 0.16, 0.45 } },     -- deep blue
+    { 1.00, { 0.50, 0.75, 1.00 } },     -- bright blue
+}
+ns.HEALTH_RAMP, ns.MANA_RAMP = HEALTH_RAMP, MANA_RAMP
+
+--- A ramp's colour at a share (plain numbers: a client without curves, and the tests).
+local function RampAt(ramp, share)
+    share = math.max(0, math.min(1, share))
+    for i = 1, #ramp - 1 do
+        local lo, hi = ramp[i], ramp[i + 1]
+        if share <= hi[1] then
+            local k = (share - lo[1]) / (hi[1] - lo[1])
+            return { lo[2][1] + (hi[2][1] - lo[2][1]) * k, lo[2][2] + (hi[2][2] - lo[2][2]) * k,
+                     lo[2][3] + (hi[2][3] - lo[2][3]) * k }
+        end
+    end
+    return ramp[#ramp][2]
+end
+ns.RampAt = RampAt
+
 local function Step(at, below, above)
     local c = C_CurveUtil.CreateCurve()
     c:SetType(Enum.LuaCurveType.Step)
@@ -179,6 +217,15 @@ local function Curves()
         curves.hollow[i] = Step(at, math.min(1, 0.6 * op), 0)
     end
     curves.text = Step(0.995, math.min(1, 0.9 * op), 0)    -- the number only when you're not full
+    -- colour by how much is left, worked out by the game from the sealed share (a colour curve)
+    if C_CurveUtil.CreateColorCurve and CreateColor then
+        for key, ramp in pairs({ health = HEALTH_RAMP, mana = MANA_RAMP }) do
+            local c = C_CurveUtil.CreateColorCurve()
+            if c.SetType then c:SetType(Enum.LuaCurveType.Linear) end
+            for _, p in ipairs(ramp) do c:AddPoint(p[1], CreateColor(p[2][1], p[2][2], p[2][3], 1)) end
+            curves[key] = c
+        end
+    end
     return curves
 end
 
@@ -668,7 +715,7 @@ local function Place(k)
     for i, side in ipairs({ -1, 1 }) do
         local ang = side < 0 and 180 or 0
         local x0 = At(ang, k)                                  -- the half's outermost point
-        local r = lerp(R_REST, R_FIGHT, k) * H
+        local r = lerp(R_REST, RFight(), k) * H
         local cx = x0 - side * r
         local size = r / ART_RING
         for _, x in ipairs({ halves[i], blooms[i] }) do
@@ -691,9 +738,15 @@ local function Place(k)
         moon:SetPoint("CENTER", header, "CENTER", At(k > 0.5 and 90 or 88, k))
     end
     -- your head sits at the bottom inside the ring, under your buffs (which Blizzard's frame shows at -0.19)
-    head:SetSize(0.065 * H, 0.065 * H)
+    -- your unit, just left of you at eye level, near where the health beads sit in a fight; it stays put while
+    -- the ring opens and closes (the buff frame beside it can't move in a fight): head, numbers, buffs below
+    head:SetSize(0.055 * H, 0.055 * H)                   -- about the portrait's own size, so it stays sharp
     head:ClearAllPoints()
-    head:SetPoint("CENTER", UIParent, "CENTER", 0, (Lift() - 0.30) * H)
+    head:SetPoint("CENTER", UIParent, "CENTER", UNIT_X * H, Lift() * H)
+    arcs.health.value:ClearAllPoints()
+    arcs.health.value:SetPoint("BOTTOMLEFT", head, "RIGHT", 6, 1)
+    arcs.power.value:ClearAllPoints()
+    arcs.power.value:SetPoint("TOPLEFT", head, "RIGHT", 6, -1)
     -- the wisp floats just above and left of the moon
     local wx, wy = At(k > 0.5 and 90 or 88, k, -0.05)     -- just inside, below the moon: clear of the minimap
     wisp:SetSize(0.04 * H, 0.04 * H)
@@ -1030,8 +1083,20 @@ function ns.DrawArcs(s)
                 s.at = date("%H:%M:%S")
             end
         end
-        show(arcs.health, function(c) return UnitHealthPercent("player", true, c) end, hrgb)
-        show(arcs.power, function(c) return UnitPowerPercent("player", kind, false, c) end, prgb)
+        local hp = function(c) return UnitHealthPercent("player", true, c) end
+        local pp = function(c) return UnitPowerPercent("player", kind, false, c) end
+        -- the colours, from the game's own evaluation of the sealed share; handed on as they come
+        local function tint(pct, curve, fallback)
+            if not curve then return fallback end
+            local ok, col = pcall(pct, curve)
+            if not ok or not col or not col.GetRGB then return fallback end
+            local r, g, b = col:GetRGB()
+            return { r, g, b }
+        end
+        hrgb = tint(hp, cv.health, hrgb)
+        if kind == 0 then prgb = tint(pp, cv.mana, prgb) end    -- rage and energy keep their own colours
+        show(arcs.health, hp, hrgb)
+        show(arcs.power, pp, prgb)
         ns.ArcValues(kind, hrgb, prgb)
         return
     end
@@ -1050,6 +1115,10 @@ function ns.DrawArcs(s)
         arc.text:SetTextColor(rgb[1], rgb[2], rgb[3])
         arc.text:SetAlpha(Op(0.9))
     end
+    local hshare = Safe(function() return UnitHealth("player") / UnitHealthMax("player") end)
+    local pshare = Safe(function() return UnitPower("player") / UnitPowerMax("player") end)
+    if hshare then hrgb = RampAt(HEALTH_RAMP, hshare) end
+    if pshare and kind == 0 then prgb = RampAt(MANA_RAMP, pshare) end
     fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), hrgb)
     fill(arcs.power, UnitPower("player"), UnitPowerMax("player"), prgb)
     ns.ArcValues(kind, hrgb, prgb)
@@ -1231,18 +1300,24 @@ end
 -- (your HoTs, procs) and fold the long ones away. Placed out of combat only; held there if Edit Mode moves them;
 -- switching off puts back the points they had.
 -- Your target's frame too, at the top inside the ring, for your DoTs on it (28 Nov), which only Blizzard's frame
--- can show live in a fight. Offsets from the centre, as shares of the height.
-local AURA_AT = { BuffFrame = -0.19, DebuffFrame = -0.26, TargetFrame = 0.23 }
+-- can show live in a fight. Each: the frame's point, and where it goes, as shares of the height. The buffs and
+-- debuffs join your unit (28 Nov): rows just under your head and numbers. Blizzard's buff frame lines its icons
+-- up against its right edge, so it's placed by its TOPRIGHT, the row ending past your numbers.
+local AURA_AT = {
+    BuffFrame = { "TOPRIGHT", UNIT_X + 0.12, -0.035, unit = true },
+    DebuffFrame = { "TOPRIGHT", UNIT_X + 0.12, -0.08, unit = true },
+    TargetFrame = { "CENTER", 0, 0.23 },
+}
 local auraHome, auraHooked, auraPlacing = {}, {}, false
-local function PlaceAura(f, dy)
+local function PlaceAura(f, at)
     auraPlacing = true
     f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, dy * H)
+    f:SetPoint(at[1], UIParent, "CENTER", at[2] * H, ((at.unit and Lift() or 0) + at[3]) * H)
     auraPlacing = false
 end
 function ns.AuraFrames(on)
     if InCombatLockdown() then return end
-    for name, dy in pairs(AURA_AT) do
+    for name, at in pairs(AURA_AT) do
         local f = _G[name]
         if f and f.GetNumPoints then
             if on then
@@ -1263,10 +1338,10 @@ function ns.AuraFrames(on)
                             return
                         end
                         if char.auraFree and char.auraFree[name] then return end
-                        PlaceAura(self, dy)
+                        PlaceAura(self, at)
                     end)
                 end
-                if not (char.auraFree and char.auraFree[name]) then PlaceAura(f, dy) end
+                if not (char.auraFree and char.auraFree[name]) then PlaceAura(f, at) end
             elseif auraHome[f] then
                 auraPlacing = true
                 f:ClearAllPoints()
@@ -1378,6 +1453,16 @@ function ns.TogglePanel()
         panel.liftSlider = Slider("Ring height", -0.2, 0.1, function() return char.lift or LIFT_DEFAULT end, function(v)
             if InCombatLockdown() then return end
             char.lift = v
+            Layout()
+            SetupTokens()
+            Place(t)
+            ns.AuraFrames(true)                          -- your buffs move with your unit
+            ns.Refresh()
+        end, 0.01)
+        -- how far the ring closes in a fight, 30% to 48% of the screen's height (out of combat, like the height)
+        panel.fightSlider = Slider("Ring in a fight", 0.30, 0.48, function() return RFight() end, function(v)
+            if InCombatLockdown() then return end
+            char.fightR = v
             Layout()
             SetupTokens()
             Place(t)
