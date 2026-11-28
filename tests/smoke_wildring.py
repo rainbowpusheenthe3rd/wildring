@@ -545,6 +545,33 @@ def main():
     assert abs(G.BuffFrame.x - (-300 + 0.12 * 1080)) < 1e-6
     lua.execute("WildringChar.unitPos = nil")
     ns.AuraFrames(True)
+    # the head is a secure unit button for you: click targets you, right-click your menu, [@mouseover] lands on you;
+    # in a fight nothing moves it and a Shift-drag does nothing
+    assert hd.attrs["unit"] == "player" and hd.attrs["type1"] == "target" and hd.attrs["type2"] == "togglemenu"
+    hd.x = 999
+    lua.execute("combat = true shift = true")
+    ns.Place(0)
+    assert hd.x == 999, "the head moved in a fight"
+    hd.scripts.OnDragStart(hd)
+    assert not hd.dragging, "dragged in a fight"
+    lua.execute("combat = false shift = false")
+    ns.Place(0)
+    assert hd.x != 999
+    # the game menu token opens and closes the menu itself (Blizzard's button only acts with the mouse over it)
+    lua.execute("""
+      menuShown = false
+      GameMenuFrame = { IsShown = function() return menuShown end }
+      function ShowUIPanel(f) if f == GameMenuFrame then menuShown = true end end
+      function HideUIPanel(f) if f == GameMenuFrame then menuShown = false end end
+      function CloseMenus() end function CloseAllWindows() end function PlaySound() end
+      SOUNDKIT = { IG_MAINMENU_OPEN = 1, IG_MAINMENU_QUIT = 2 }
+    """)
+    gm = [t for t in ns.TOKENS.values() if t[1] == "game_menu"][0]
+    assert gm[3] is None and gm[4] == "/run Wildring_GameMenu()"
+    G.Wildring_GameMenu()
+    assert G.menuShown
+    G.Wildring_GameMenu()
+    assert not G.menuShown
 
     # the XP bar stays, faint at rest and full under the mouse; the ring's opacity slider scales the resting ring
     xp = G.MainStatusTrackingBarContainer

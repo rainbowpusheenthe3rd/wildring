@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Your portrait head is a unit button: click to target yourself, right-click for your menu, and [@mouseover] macros (a mouseover Regrowth) cast on you while the mouse is over it.
 - Ranks you can read: each button shows its rank number, and a spell's lower ranks sit as small satellites just outside it (same keys) instead of at the ring's end.
 - A bellflower hangs off the branch beside the moon on a short curved stem, its bell glowing a soft blue-green with a slow pulse; it opens the panel (opacity, minimap), as the moon's right-click still does. It replaces the floating fae-light wisp.
 - Your target's frame sits at the top inside the ring, so your DoTs on it show live in a fight.
@@ -13,6 +14,7 @@
 - The ring's opacity, one slider out of combat and one in combat (right-click the moon, the bellflower, or /wildring options): each 10% to 100%, where 100% is the moused-over look all the time and 50% (the default) is Wildring's own look for that state. Moving a slider shows that state's look for two seconds, so you can set the combat look out of a fight. The mouse still brings the ring to full. Per character; a saved single opacity carries over to both sliders, so nothing changes until you move one.
 
 ### Fixed
+- The game menu token works: Blizzard's game menu button only acts when the mouse is over it, and Wildring parks it, so the token now opens and closes the menu itself.
 - Opacity above Wildring's own look blends toward full, so 100% on either slider is the moused-over look all the time (before, each part was capped on its own and only the mouse made the ring vivid).
 - "Ring in a fight", which set how far the ring closes, read as a combat opacity: it is now "How far it closes in combat".
 - Each form has its own ring. Casts are counted per form; in cat, bear and moonkin the main bar's form page is ranked by what you cast in that form, and side-bar spells take a place in cat and bear only once you've cast them there. Shifting in a fight moves to the form's places through the secure state driver; buttons with no place in a form go clear and out of the way.

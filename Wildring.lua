@@ -838,8 +838,15 @@ function ns.BellAng(k) return k > 0.5 and 100 or 78 end
 
 -- Your head: the portrait from your own frame (which is parked), round, with your level, at the bottom inside the
 -- ring (28 Nov: "keep the doll head somewhere"). Mouse over it for your tooltip.
-local head = CreateFrame("Frame", "WildringHead", UIParent)
+-- A secure unit button for "player" (28 Nov: "clicking the doll head should target self"): left-click targets you,
+-- right-click opens your unit menu, and while the mouse is over it, [@mouseover] macros (a mouseover Regrowth) land
+-- on you, as on any unit frame. Being secure, it is sized, placed, shown and dragged only out of a fight.
+local head = CreateFrame("Button", "WildringHead", UIParent, "SecureUnitButtonTemplate")
 head:SetFrameStrata("LOW")
+head:SetAttribute("unit", "player")
+head:SetAttribute("type1", "target")
+head:SetAttribute("type2", "togglemenu")
+head:RegisterForClicks("AnyUp")
 head.portrait = head:CreateTexture(nil, "ARTWORK")
 head.portrait:SetAllPoints()
 if head.CreateMaskTexture then
@@ -856,6 +863,7 @@ if head.SetMouseMotionEnabled then head:SetMouseMotionEnabled(true) else head:En
 head:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetUnit("player")
+    GameTooltip:AddLine("Click: target yourself. Right-click: your menu", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Shift-drag to move (your numbers and buffs come too)", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
@@ -866,7 +874,7 @@ head:SetMovable(true)
 head:EnableMouse(true)
 head:RegisterForDrag("LeftButton")
 head:SetScript("OnDragStart", function(self)
-    if not IsShiftKeyDown() then return end
+    if not IsShiftKeyDown() or InCombatLockdown() then return end
     self.dragging = true
     self:StartMoving()
 end)
@@ -896,10 +904,25 @@ local TOKENS = {
     { "bags", "Bags", "MainMenuBarBackpackButton", "/run ToggleAllBags()" },
     { "character", "Character", "CharacterMicroButton", "/run ToggleCharacter('PaperDollFrame')" },
     { "spellbook", "Spellbook", "SpellbookMicroButton", nil },
-    { "game_menu", "Game menu", "MainMenuMicroButton", nil },
+    { "game_menu", "Game menu", nil, "/run Wildring_GameMenu()" },
     { "professions", "Professions", "ProfessionMicroButton", "/run if ToggleProfessionsBook then ToggleProfessionsBook() end" },
 }
 ns.TOKENS = TOKENS
+
+--- Opens or closes the game menu, as Blizzard's micro button does. The token can't click that button: its OnClick
+--- acts only "if self:IsMouseOver()" (Blizzard_MicroMenu, MainMenuBarMicroButtons.lua), and it is parked off screen.
+function Wildring_GameMenu()
+    if GameMenuFrame:IsShown() then
+        PlaySound(SOUNDKIT.IG_MAINMENU_QUIT)
+        HideUIPanel(GameMenuFrame)
+    elseif not (AreAllPanelsDisallowed and AreAllPanelsDisallowed()) then
+        if SettingsPanel and SettingsPanel:IsShown() then SettingsPanel:Close() end
+        CloseMenus()
+        CloseAllWindows()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPEN)
+        ShowUIPanel(GameMenuFrame)
+    end
+end
 local tokenButtons = {}
 for i, tk in ipairs(TOKENS) do
     local b = CreateFrame("Button", "WildringToken" .. i, tokens, "SecureActionButtonTemplate")
@@ -997,8 +1020,8 @@ local function Place(k)
     -- your head sits at the bottom inside the ring, under your buffs (which Blizzard's frame shows at -0.19)
     -- your unit, just left of you at eye level, near where the health beads sit in a fight; it stays put while
     -- the ring opens and closes (the buff frame beside it can't move in a fight): head, numbers, buffs below
-    head:SetSize(0.055 * H, 0.055 * H)                   -- about the portrait's own size, so it stays sharp
-    if not head.dragging then
+    if secureOK then head:SetSize(0.055 * H, 0.055 * H) end   -- about the portrait's own size, so it stays sharp
+    if secureOK and not head.dragging then
         head:ClearAllPoints()
         local ux, uy = ns.UnitPos()
         head:SetPoint("CENTER", UIParent, "CENTER", ux * H, uy * H)
