@@ -301,16 +301,15 @@ def main():
     G.WildringMoon.protected = False
     run(snippet, G.WildringHeader, ns)
     for b in btn:
-        fx, fy = ns.At(b.entry.ang, 1, b.entry.dr)
+        fx, fy = ns.At(b.entry.ang, ns.Closing(), b.entry.dr)          # half closed in a fight by default
         assert abs(b.x - fx) < 1e-6 and abs(b.y - fy) < 1e-6, (b.entry.ang, b.x, fx)
-        cy = ns.At(0, 1)[1]                                                    # the ring's centre (it sits a bit low)
-        assert abs(math.hypot(b.x, b.y - cy) - (0.42 + b.entry.dr) * H) < 1e-6  # satellites inside, in line
-    assert abs(G.WildringMoon.y - (0.42 - 0.06) * H) < 1e-6 and abs(G.WildringMoon.x) < 1e-6   # ring 6% low by default
+    mx, my = ns.At(88, ns.Closing())                                   # half closed: the right crescent's top
+    assert abs(ns.Closing() - 0.5) < 1e-9 and abs(G.WildringMoon.y - my) < 1e-6 and abs(G.WildringMoon.x - mx) < 1e-6
     # the height slider moves the ring, the secure places with it
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = false")
     G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.1)
-    assert abs(G.WildringChar.lift + 0.1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.42 - 0.1) * H) < 1e-6
+    assert abs(G.WildringChar.lift + 0.1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - ns.At(88, ns.Closing())[1]) < 1e-6
     G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.06)
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = true")
@@ -357,9 +356,9 @@ def main():
     run_in = lua.eval("function(body, self, state) local f = assert(loadstring('local self, newstate = ...\\n' .. body)) "
                       "f(self, state) end")
     run_in(snippet, G.WildringHeader, "caster")
-    assert abs(ab2.x - ns.At(180, 1)[0]) < 1e-6 and ab2.places.caster.ang == 180
+    assert abs(ab2.x - ns.At(180, ns.Closing())[0]) < 1e-6 and ab2.places.caster.ang == 180
     run_in(snippet, G.WildringHeader, "cat")
-    assert abs(ab2.x - ns.At(180, 1)[0]) < 1e-6 and abs(ab1.x - ns.At(0, 1)[0]) < 1e-6
+    assert abs(ab2.x - ns.At(180, ns.Closing())[0]) < 1e-6 and abs(ab1.x - ns.At(0, ns.Closing())[0]) < 1e-6
     for b in btn:
         b.protected = True
     G.WildringMoon.protected = True
@@ -380,7 +379,7 @@ def main():
                     "f.scripts.OnUpdate(f, 0.05) end end end")
     for _ in range(12):
         step()
-    assert abs(by_name["Moonfire"].x - ns.At(180, 1)[0]) < 1e-6, "the fight came back: the ring stays shut"
+    assert abs(by_name["Moonfire"].x - ns.At(180, ns.Closing())[0]) < 1e-6, "the fight came back: the ring stays in"
     lua.execute("combat = false")
     fire(E, "PLAYER_REGEN_ENABLED")
     lua.execute("advance(3.1)")
@@ -481,12 +480,12 @@ def main():
     low, high = ra(ns.MANA_RAMP, 0.1), ra(ns.MANA_RAMP, 0.9)
     assert low[2] > low[0] and high[2] > high[0] and sum(high) > sum(low), "mana stays blue, brighter when full"
     # the ring in a fight: 42% of the height by default, and its slider
-    assert abs(ns.RFight() - 0.42) < 1e-9
+    assert abs(ns.RFight() - 0.42) < 1e-9 and abs(ns.Closing() - 0.5) < 1e-9
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = false")
-    G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 0.46)
-    assert abs(ns.RFight() - 0.46) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.46 - 0.06) * 1080) < 1e-6
-    G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 0.42)
+    G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 1)              # all the way: the circle
+    assert abs(ns.Closing() - 1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.42 - 0.06) * 1080) < 1e-6
+    G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 0.5)
     G.SlashCmdList.WILDRING("options")
     # a buff leaf turns through autumn: green, gold, orange, rust, dark brown
     lc = lambda share: [round(v, 2) for v in ns.LeafColour(share)]

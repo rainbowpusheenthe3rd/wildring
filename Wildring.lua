@@ -58,7 +58,9 @@ local MAX = #ANGLES
 -- Rank tiers: opacity in a fight, and size as a share of the screen's height.
 local function Tier(rank) return rank <= 2 and 1 or rank <= 6 and 2 or rank <= 10 and 3 or 4 end
 local OPACITY = { 0.8, 0.34, 0.2, 0.07 }
-local SIZE = { 0.085, 0.06, 0.05, 0.042 }
+-- Nearly one size for all (28 Nov: the top two at twice the size of the rest made the ring lumpy and "less than
+-- helpful"); brightness carries what matters, size only a small step for the top two.
+local SIZE = { 0.058, 0.052, 0.05, 0.048 }
 local REST = 0.55             -- at rest everything is a little fainter still
 local CALM = 3                -- seconds out of combat before the ring opens again
 local GLIDE = 0.4             -- seconds to close or open
@@ -91,6 +93,11 @@ ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
 local char                    -- WildringChar: on/off and how often you cast each spell, by name
 local function Lift() return (char and char.lift) or LIFT_DEFAULT end
 local function RFight() return (char and char.fightR) or R_FIGHT end
+-- How far the crescents close in a fight: 0 stays at the edges, 1 is the full circle. Half by default (28 Nov:
+-- "move the ring in about half way; the circle is nice but too claustrophobic"); slider in the wisp's panel.
+local CLOSING_DEFAULT = 0.5
+local function Closing() return (char and char.closing) or CLOSING_DEFAULT end
+ns.Closing = Closing
 --- Where your unit (head, numbers, buffs) sits: from the screen's centre, in shares of the height. Shift-drag
 -- the head to move it (WildringChar.unitPos); by default just left of you at the ring's height.
 function ns.UnitPos()
@@ -535,7 +542,7 @@ local function Layout()
             for f in pairs(FORM_OFFSET) do
                 local pl = b.places[f]
                 local fx, fy = AWAY, AWAY
-                if pl then fx, fy = At(pl.ang, 1, pl.dr) end
+                if pl then fx, fy = At(pl.ang, Closing(), pl.dr) end
                 b:SetAttribute("fx-" .. f, fx)
                 b:SetAttribute("fy-" .. f, fy)
             end
@@ -729,7 +736,7 @@ local function SetupTokens()
         b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a) - 0.02 * H)
     end
     moon:SetSize(0.05 * H, 0.05 * H)
-    local fx, fy = At(90, 1)
+    local fx, fy = At(Closing() > 0.5 and 90 or 88, Closing())
     moon:SetAttribute("fx", fx)
     moon:SetAttribute("fy", fy)
 end
@@ -839,7 +846,8 @@ function ns.Labels(b, keyAlpha, rankAlpha)
 end
 
 function ns.Refresh()
-    local rest = lerp(REST, 1, t)
+    local fight = math.min(1, t / math.max(0.01, Closing()))   -- 0 at rest, 1 once closed for a fight
+    local rest = lerp(REST, 1, fight)
     for _, b in ipairs(proxies) do
         if b.entry then
             -- a lower rank (a satellite inside the branch) only shows while you hover its own spell (or it)
@@ -856,11 +864,11 @@ function ns.Refresh()
         end
     end
     for i = 1, 2 do
-        halves[i]:SetAlpha(hovering and 0.6 or Op(lerp(0.35, 0.22, t)))
-        blooms[i]:SetAlpha(Op((1 - t) * 0.75))
+        halves[i]:SetAlpha(hovering and 0.6 or Op(lerp(0.35, 0.22, fight)))
+        blooms[i]:SetAlpha(Op((1 - fight) * 0.75))
     end
-    moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, t)))
-    wisp:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, t)))
+    moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, fight)))
+    wisp:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
     living:SetAlpha(hovering and 1 or Op(1))
     for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
     ns.SyncCancels()
@@ -1307,7 +1315,7 @@ function ns.Set(on)
         ns.Tracker(true)
         living:Show()
         RegisterStateDriver(header, "combat", COMBAT_STATES)
-        t = UnitAffectingCombat("player") and 1 or 0
+        t = UnitAffectingCombat("player") and Closing() or 0
         goal = t
         Place(t)
         ns.ScanAuras()
@@ -1522,10 +1530,10 @@ function ns.TogglePanel()
             ns.AuraFrames(true)                          -- your buffs move with your unit
             ns.Refresh()
         end, 0.01)
-        -- how far the ring closes in a fight, 30% to 48% of the screen's height (out of combat, like the height)
-        panel.fightSlider = Slider("Ring in a fight", 0.30, 0.48, function() return RFight() end, function(v)
+        -- how far the crescents close in a fight: 0% stays at the edges, 100% the full circle (out of combat)
+        panel.fightSlider = Slider("Ring in a fight", 0, 1, function() return Closing() end, function(v)
             if InCombatLockdown() then return end
-            char.fightR = v
+            char.closing = v
             Layout()
             SetupTokens()
             Place(t)
@@ -1630,7 +1638,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     if char.off then return end
     if e == "PLAYER_REGEN_DISABLED" then
         calmAt = nil
-        GlideTo(1)
+        GlideTo(Closing())
     elseif e == "PLAYER_REGEN_ENABLED" then
         if pending ~= nil then local p = pending pending = nil ns.Set(p) return end
         calmAt = GetTime() + CALM
