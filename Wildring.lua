@@ -49,14 +49,24 @@ ns.Short = Short
 
 -- Where the spells sit by rank: the two most cast level with your eyes, either side; then outward in pairs.
 local ANGLES = { 180, 0 }
--- 30 places, 12 degrees apart (28 Nov: at 22 places, 16 apart, cat and bear ran out: every caster place stays
--- reserved in the other forms, and Maul and Swipe, on Wrath's lower-rank keys, had none to inherit)
-for _, d in ipairs({ 12, -12, 24, -24, 36, -36, 48, -48, 60, -60, 72, -72, 84, -84 }) do
+-- 22 places, 16 degrees apart: the caster's ring (28 Nov: 30 at 12 apart crowded the crescents; cat and bear
+-- now have an inner ring of their own, INNER_ANGLES)
+for _, d in ipairs({ 16, -16, 32, -32, 48, -48, 64, -64, 80, -80 }) do
     ANGLES[#ANGLES + 1] = 180 + d
     ANGLES[#ANGLES + 1] = (360 - d) % 360
 end
 ns.ANGLES = ANGLES
 local MAX = #ANGLES
+-- Cat and bear: their own inner ring, inside the health and power beads (at -0.08), 24 degrees apart because
+-- it's smaller; their most-used abilities level with your eyes. The caster ring stays outside as ghosts.
+-- (28 Nov: "caster as the default, and bear/cat forms need their own inner rings")
+local INNER_DR = -0.135
+local INNER_ANGLES = { 180, 0 }
+for _, d in ipairs({ 24, -24, 48, -48, 72, -72 }) do
+    INNER_ANGLES[#INNER_ANGLES + 1] = 180 + d
+    INNER_ANGLES[#INNER_ANGLES + 1] = (360 - d) % 360
+end
+ns.INNER_ANGLES, ns.INNER_DR = INNER_ANGLES, INNER_DR
 -- Rank tiers: opacity in a fight, and size as a share of the screen's height.
 local function Tier(rank) return rank <= 2 and 1 or rank <= 6 and 2 or rank <= 10 and 3 or 4 end
 local OPACITY = { 0.8, 0.34, 0.2, 0.07 }
@@ -248,11 +258,33 @@ local function Curves()
     return curves
 end
 
+--- A living part under the mouse: its halo brightens and it grows a third; back again when the mouse leaves.
+function ns.PartHover(f, on)
+    if on and not f.aura then return end
+    f.halo:SetAlpha(on and 0.95 or 0.35)
+    if on then
+        local w = f:GetWidth() or 0
+        if w > 0 and not f.grown then f.grown = w f:SetSize(w * 1.3, w * 1.3) end
+    elseif f.grown then
+        f:SetSize(f.grown, f.grown)
+        f.grown = nil
+    end
+end
+
 -- A clickable living part (a leaf, flower or thorn) that shows its aura's tooltip.
 local function Part(parent)
     local f = CreateFrame("Frame", nil, parent)
     f.tex = f:CreateTexture(nil, "ARTWORK")
     f.tex:SetAllPoints()
+    -- a faint silver halo says "mouse over me"; under the mouse it brightens and the part grows a third
+    -- (28 Nov: "make it more obvious you can mouse over it")
+    f.halo = f:CreateTexture(nil, "BACKGROUND")
+    f.halo:SetTexture(DIR .. "glow")
+    f.halo:SetBlendMode("ADD")
+    f.halo:SetVertexColor(0.85, 0.9, 1.0)
+    f.halo:SetPoint("TOPLEFT", -6, 6)
+    f.halo:SetPoint("BOTTOMRIGHT", 6, -6)
+    f.halo:SetAlpha(0.35)
     if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(true) else f:EnableMouse(true) end
     f:SetScript("OnEnter", function(self)
         if not self.aura then return end
@@ -266,6 +298,8 @@ local function Part(parent)
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+    f:HookScript("OnEnter", function(self) ns.PartHover(self, true) end)   -- after SetScript, which drops hooks
+    f:HookScript("OnLeave", function(self) ns.PartHover(self, false) end)
     f:Hide()
     return f
 end
@@ -277,8 +311,8 @@ local function Canceller(part)
     c:SetFrameStrata("LOW")
     c:RegisterForClicks("RightButtonUp")
     c:SetAttribute("type2", "cancelaura")
-    c:SetScript("OnEnter", function() part:GetScript("OnEnter")(part) end)
-    c:SetScript("OnLeave", function() part:GetScript("OnLeave")(part) end)
+    c:SetScript("OnEnter", function() part:GetScript("OnEnter")(part) ns.PartHover(part, true) end)
+    c:SetScript("OnLeave", function() part:GetScript("OnLeave")(part) ns.PartHover(part, false) end)
     c:Hide()
     part.cancel = c
 end
@@ -589,19 +623,26 @@ local function Layout()
         end)
         -- the spells on the ring, by rank; then each lower rank as a small satellite just outside its spell
         local rank, main, sats = 0, {}, {}
+        local inner, innerRank = f == "cat" or f == "bear", 0
         for _, x in ipairs(found) do
             if not x.extra and rank < MAX then
                 rank = rank + 1
-                local ang = f ~= "caster" and casterAng[x.e] or nil
-                if ang == nil then                       -- the caster's own place, or the next free one
-                    if f == "caster" then ang = ANGLES[rank]
-                    else for _, a in ipairs(ANGLES) do if not free[a] then ang = a break end end end
+                local ang, dr, tier = nil, 0, x.faint and 4 or Tier(rank)
+                if inner and x.e.main then               -- the form's own abilities: the inner ring
+                    innerRank = innerRank + 1
+                    ang, dr, tier = INNER_ANGLES[innerRank], INNER_DR, Tier(innerRank)
+                else
+                    ang = f ~= "caster" and casterAng[x.e] or nil
+                    if ang == nil then                   -- the caster's own place, or the next free one
+                        if f == "caster" then ang = ANGLES[rank]
+                        else for _, a in ipairs(ANGLES) do if not free[a] then ang = a break end end end
+                    end
+                    if ang ~= nil then free[ang] = true end
                 end
                 if ang ~= nil then
-                    free[ang] = true
                     if f == "caster" then casterAng[x.e], taken[ang] = ang, true end
                     placed[x.e] = placed[x.e] or {}
-                    local pl = { rank = rank, tier = x.faint and 4 or Tier(rank), ang = ang, dr = 0, name = x.name,
+                    local pl = { rank = rank, tier = tier, ang = ang, dr = dr, name = x.name,
                                  command = x.e.command, ghost = x.faint, medal = "gold" }
                     placed[x.e][f] = pl
                     if x.name then main[x.name] = pl end
@@ -622,7 +663,7 @@ local function Layout()
                 -- in a short line inward from its spell, past the health and power beads (at -0.08), a button
                 -- apart (28 Nov, 00:17: side by side they sat on the beads and on each other)
                 placed[x.e] = placed[x.e] or {}
-                placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang, dr = -0.14 - 0.05 * (k - 1),
+                placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang, dr = (m.dr or 0) - 0.14 - 0.05 * (k - 1),
                                    extra = true, name = x.name, command = x.e.command,
                                    medal = x.rankNum == second[x.name] and "silver" or "bronze" }
             end
@@ -917,7 +958,9 @@ local function Place(k)
             end
         end
         arc.text:ClearAllPoints()
-        arc.text:SetPoint("CENTER", UIParent, "CENTER", At((arc.from + arc.to) / 2, k, -0.115))
+        -- the share left sits just past the arc's upper tip (eye level inside the beads is the inner ring's)
+        local tip = arc.to + (arc.to > arc.from and 7 or -7)
+        arc.text:SetPoint("CENTER", UIParent, "CENTER", At(tip, k, -0.08))
     end
     ns.PlaceLiving(k)
 end

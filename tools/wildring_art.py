@@ -23,6 +23,7 @@ LEAF = Path(r"D:\wow_addons\Shando\drift\leaf_oak.tga")
 N = 1024
 C = N / 2
 RING = 470           # the branch's radius in branch.tga, px; the addon scales the texture to fit its ring
+BEATS = 48           # leaf, flower, leaf, flower... evenly round the branch: 24 of each
 
 
 def save(im, name, size=None):
@@ -49,13 +50,15 @@ def branch():
             pts.append((C + r * math.cos(a), C - r * math.sin(a)))
         shade = (150, 140, 150, 255) if k == 0 else (120, 112, 128, 255)
         d.line(pts, fill=shade, width=w, joint="curve")
+    # an even rhythm, leaf then flower round the branch (28 Nov: Luke, "alternate one leaf or flower"): leaves on the
+    # even beats here, the flowers (bloom.tga, shown at rest) on the odd beats between them
     rnd = random.Random(5)
     src = leaf_img()
-    for i in range(56):
-        ang = (i * 137.50776) % 360
+    for i in range(BEATS // 2):
+        ang = i * 2 * 360 / BEATS
         side = 1 if i % 2 else -1
         a = math.radians(ang)
-        size = int(34 + rnd.random() * 16)
+        size = int(40 + rnd.random() * 6)
         lf = src.resize((size, size), Image.LANCZOS)
         tint = (int(40 + rnd.random() * 20), int(90 + rnd.random() * 30), int(50 + rnd.random() * 14))
         r, g, b, al = lf.split()
@@ -73,12 +76,12 @@ def bloom():
     im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     flower = Image.open(MOCK / "moonflower.png").convert("RGBA")
     rnd = random.Random(11)
-    for i in range(16):
-        ang = (i * 137.50776 + 20) % 360
+    for i in range(BEATS // 2):                          # the odd beats, between the leaves
+        ang = (i * 2 + 1) * 360 / BEATS
         a = math.radians(ang)
-        size = int(36 + rnd.random() * 14)
+        size = int(38 + rnd.random() * 6)
         fl = flower.resize((size, size), Image.LANCZOS).rotate(rnd.random() * 72, resample=Image.BICUBIC)
-        rr = RING + rnd.choice((-16, 16))
+        rr = RING
         im.alpha_composite(fl, (int(C + rr * math.cos(a) - size / 2), int(C - rr * math.sin(a) - size / 2)))
     save(im, "bloom")
 

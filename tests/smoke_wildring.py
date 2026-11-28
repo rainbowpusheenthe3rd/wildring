@@ -347,6 +347,7 @@ def main():
     ab1 = [b for b in btn if same(b.delegate, G.ActionButton1)][0]
     ab2 = [b for b in btn if same(b.delegate, G.ActionButton2)][0]
     assert ab2.places.cat.name == "Rake" and ab2.places.cat.ang == 180, "Rake, cast most in cat, at eye level"
+    assert ab2.places.cat.dr == ns.INNER_DR and ab1.places.cat.dr == ns.INNER_DR, "cat's own: the inner ring"
     assert ab1.places.cat.name == "Claw" and ab1.places.cat.ang == 0
     assert ab1.places.caster.name == "Wrath" and ab2.places.caster.name == "Moonfire"
     rejuv = [b for b in btn if b.places and b.places.caster and b.places.caster.name == "Rejuvenation"][0]
@@ -354,10 +355,13 @@ def main():
     fire(E, "UPDATE_SHAPESHIFT_FORM")
     lua.execute("advance(0)")
     assert ab2.entry.name == "Rake" and rejuv.entry.tier == 4
-    # places don't move between forms: every button keeps its caster place; caster spells are ghosts, readable
+    # caster spells keep their caster places in cat, as readable ghosts; cat's own sit on the inner ring
     for b in btn:
-        if b.places and b.places.caster and b.places.cat:
-            assert b.places.cat.ang == b.places.caster.ang, (b.places.caster.name, b.places.cat.name)
+        if b.places and b.places.caster and b.places.cat and not b.places.cat.extra:
+            if b.delegate.GetName and str(b.delegate.name).startswith("ActionButton"):
+                assert b.places.cat.dr == ns.INNER_DR, b.places.cat.name
+            else:
+                assert b.places.cat.ang == b.places.caster.ang and b.places.cat.dr == 0, b.places.cat.name
     assert rejuv.entry.ghost and rejuv.alpha >= 0.35 - 1e-9, rejuv.alpha
     assert rejuv.x != 99999, "it keeps a (faint) place in cat"
     # shifting in a fight: the secure snippet uses the form's places
@@ -370,7 +374,8 @@ def main():
     run_in(snippet, G.WildringHeader, "caster")
     assert abs(ab2.x - ns.At(180, ns.Closing())[0]) < 1e-6 and ab2.places.caster.ang == 180
     run_in(snippet, G.WildringHeader, "cat")
-    assert abs(ab2.x - ns.At(180, ns.Closing())[0]) < 1e-6 and abs(ab1.x - ns.At(0, ns.Closing())[0]) < 1e-6
+    assert abs(ab2.x - ns.At(180, ns.Closing(), ns.INNER_DR)[0]) < 1e-6
+    assert abs(ab1.x - ns.At(0, ns.Closing(), ns.INNER_DR)[0]) < 1e-6
     for b in btn:
         b.protected = True
     G.WildringMoon.protected = True
@@ -641,7 +646,7 @@ def main():
     bear_named = sorted(b.places.bear.name for b in allb if b.places.bear and b.places.bear.name
                         and b.places.bear.name.startswith("B"))
     assert len(bear_named) == 12, bear_named
-    angs = [b.places.bear.ang for b in allb if b.places.bear and not b.places.bear.extra]
+    angs = [(b.places.bear.ang, b.places.bear.dr) for b in allb if b.places.bear and not b.places.bear.extra]   # place = angle + ring
     assert len(angs) == len(set(angs)), "no two spells share a place"
     lua.execute("slots = saved")
     # Moonwater's forms are on the wheel through hidden buttons: the ring shows that key on the form's button
