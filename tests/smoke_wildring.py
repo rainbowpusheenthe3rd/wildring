@@ -89,7 +89,7 @@ local function region(name)
   function r:HookScript(k, fn) self.scripts["hook" .. k] = fn end
   function r:CreateTexture() local x = region() textures[#textures + 1] = x return x end
   function r:CreateMaskTexture() return region() end
-  function r:CreateFontString() local x = region() function x:SetText(v) self.text = v end function x:SetFormattedText(f, ...) self.text = f:format(...) end return x end
+  function r:CreateFontString() local x = region() function x:SetText(v) self.text = v end function x:GetText() return self.text end function x:SetFormattedText(f, ...) self.text = f:format(...) end return x end
   function r:GetWidth() return self.w or 1920 end
   function r:GetHeight() return self.h or 1080 end
   return r
@@ -243,7 +243,7 @@ def main():
     """)
     assert ns.ActionSpell(140) == "Regrowth" and ns.RankOf(140) == "3", (ns.ActionSpell(140), ns.RankOf(140))
     # rank numbers, read from the spell's own rank text
-    assert [b.rankText.text for b in sorted(wraths, key=lambda b: b.delegate.action)] == ["3", "2", "1"], [b.rankText.text for b in wraths]
+    assert [b.rankText.text for b in sorted(wraths, key=lambda b: b.delegate.action)] == ["R3", "R2", "R1"], [b.rankText.text for b in wraths]
     by_name = {}
     for b in btn:
         assert b.attrs["type"] == "click" and b.attrs["useOnKeyDown"] is False
@@ -505,9 +505,13 @@ def main():
     assert lc(0.15) == [0.62, 0.1, 0.06] and lc(0) == [0.36, 0.21, 0.09]
     assert lc(0.8)[1] < 0.95 and lc(0.8)[0] > 0.55, "between green and gold"
 
-    # no label shows for a button you can't see (the hidden lower ranks' keys floated mid-screen)
+    # no label shows for a button you can't see (the hidden lower ranks' keys floated mid-screen); every one you
+    # can see shows its key on a plate, at least 75%, however faint the button
     ns.Refresh()
     ns.UpdateButtons()
+    for b in lua.eval("frames").values():
+        if b.key and b.alpha is not None and b.alpha > 0.01 and b.shown and b.key.text:
+            assert b.key.shown and b.key.alpha >= 0.75 and b.plate.shown, (b.key.text, b.key.alpha)
     for b in lua.eval("frames").values():
         if b.key and b.alpha is not None and b.alpha <= 0.01:
             assert not b.key.shown and not b.rankText.shown, b.key.text

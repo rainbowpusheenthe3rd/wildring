@@ -439,6 +439,17 @@ local function Proxy(i)
     b.key:SetPoint("CENTER", b.face, "BOTTOM", 0, 1)
     b.key:SetShadowColor(0, 0, 0, 1)
     b.key:SetShadowOffset(1, -1)
+    b.key:SetFontObject("GameFontHighlight")
+    -- the key's plate: a small dark disc with a silver rim, notched into the wreath at the bottom of every circle,
+    -- so each button shows where its key is (28 Nov: "half don't look like they have keybinds")
+    b.plate = ns.keyf:CreateTexture(nil, "ARTWORK")
+    b.plate:SetTexture(DIR .. "dot")
+    b.plate:SetVertexColor(0.05, 0.05, 0.11)
+    b.plate:SetPoint("CENTER", b.key, "CENTER", 0, 0)
+    b.plateRim = ns.keyf:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.plateRim:SetTexture(DIR .. "rim")
+    b.plateRim:SetPoint("TOPLEFT", b.plate, "TOPLEFT", 0, 0)
+    b.plateRim:SetPoint("BOTTOMRIGHT", b.plate, "BOTTOMRIGHT", 0, 0)
     -- its rank, small, at the face's upper right: a spell's lower ranks sit beside it as satellites, each numbered
     b.rankText = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.rankText:SetPoint("CENTER", b.face, "TOPRIGHT", -2, -2)
@@ -446,7 +457,10 @@ local function Proxy(i)
     b.rankText:SetShadowOffset(1, -1)
     b:HookScript("OnShow", function(self) self.key:Show() self.rankText:Show() end)
     -- the overlay isn't the button's child, so it goes with it by hand (28 Nov: a yellow ring stayed mid-screen)
-    b:HookScript("OnHide", function(self) self.key:Hide() self.rankText:Hide() self.cdHost:Hide() end)
+    b:HookScript("OnHide", function(self)
+        self.key:Hide() self.rankText:Hide() self.cdHost:Hide()
+        if self.plate then self.plate:Hide() self.plateRim:Hide() end
+    end)
     b:Hide()
     return b
 end
@@ -889,8 +903,16 @@ function ns.Labels(b, keyAlpha, rankAlpha)
     local on = b:IsShown() and (b:GetAlpha() or 0) > 0.01
     b.cdHost:SetShown(on)                                -- the swipe and yellow ring go with the button
     b.cdHost:SetAlpha(b:GetAlpha() or 0)
+    -- a visible button's key always reads: at least 75%, whatever the button's own faintness
+    if on and keyAlpha > 0.01 then keyAlpha = math.max(keyAlpha, 0.75) end
+    local hasKey = (b.key:GetText() or "") ~= ""
     b.key:SetAlpha(keyAlpha)
     b.key:SetShown(on and keyAlpha > 0.01)
+    for _, x in ipairs({ b.plate, b.plateRim }) do
+        x:SetAlpha(keyAlpha * 0.9)
+        x:SetShown(on and keyAlpha > 0.01 and hasKey)
+        x:SetSize(0.026 * H, 0.026 * H)
+    end
     b.rankText:SetAlpha(rankAlpha)
     b.rankText:SetShown(on and rankAlpha > 0.01)
 end
@@ -1316,10 +1338,12 @@ function ns.UpdateButton(b)
         local action = d and d.action
         if b.command then b.key:SetText(Short((GetBindingKey(b.command)))) end
         -- a button you can't see shows no labels either (the second check, after Refresh's)
-        if not b:IsShown() or (b:GetAlpha() or 0) <= 0.01 then b.key:Hide() b.rankText:Hide() end
+        if not b:IsShown() or (b:GetAlpha() or 0) <= 0.01 then
+            b.key:Hide() b.rankText:Hide() b.plate:Hide() b.plateRim:Hide()
+        end
         if action then
             local r = ns.RankOf(action)
-            if r or not InCombatLockdown() then b.rankText:SetText(r or "") end
+            if r or not InCombatLockdown() then b.rankText:SetText(r and ("R" .. r) or "") end   -- "R4": a rank
             local m = MEDAL[b.entry and b.entry.medal or "gold"]
             b.rankText:SetTextColor(m[1], m[2], m[3])
         end
