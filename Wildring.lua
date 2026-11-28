@@ -63,7 +63,11 @@ local CALM = 3                -- seconds out of combat before the ring opens aga
 local GLIDE = 0.4             -- seconds to close or open
 
 -- The ring's shape, as shares of the screen's height: one ring in a fight, two crescents at rest.
-local R_FIGHT, R_REST, EDGE, LIFT = 0.35, 0.28, 0.04, 0.0
+local R_FIGHT, R_REST, EDGE = 0.35, 0.28, 0.04
+-- The ring's height: its centre above (+) or below (-) the screen's, as a share of the height. A little below by
+-- default (28 Nov: with the minimap on, it and Homeland's wreath sat over the top of the right crescent); the
+-- wisp's panel has a slider (WildringChar.lift).
+local LIFT_DEFAULT = -0.06
 ns.SHAPE = { fight = R_FIGHT, rest = R_REST, edge = EDGE }
 
 local FLOWERS = { ["Clearcasting"] = { "flower_clearcasting", 188 }, ["Nature's Grace"] = { "flower_natures_grace", 352 },
@@ -79,6 +83,7 @@ local POWER_RGB = { [0] = { 0.4, 0.55, 1.0 }, [1] = { 0.9, 0.3, 0.3 }, [3] = { 0
 ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
 
 local char                    -- WildringChar: on/off and how often you cast each spell, by name
+local function Lift() return (char and char.lift) or LIFT_DEFAULT end
 local W, H = 1920, 1080
 local t, goal = 0, 0          -- 0 at rest, 1 in a fight; where the ring is and where it's going
 local hovering, bloomOpen = false, false
@@ -101,7 +106,7 @@ local function At(ang, k, dr)
     local cxRest = (W / 2 - EDGE * H - rRest) * (left and -1 or 1)
     local cx, r = lerp(cxRest, 0, k), lerp(rRest, rFight, k) + (dr or 0) * H
     local rad = math.rad(ang)
-    return cx + r * math.cos(rad), LIFT * H + r * math.sin(rad)
+    return cx + r * math.cos(rad), Lift() * H + r * math.sin(rad)
 end
 ns.At = At
 
@@ -632,7 +637,7 @@ local function Place(k)
         for _, x in ipairs({ halves[i], blooms[i] }) do
             x:SetSize(size / 2, size)
             x:ClearAllPoints()
-            x:SetPoint("CENTER", UIParent, "CENTER", cx + side * size / 4, LIFT * H)
+            x:SetPoint("CENTER", UIParent, "CENTER", cx + side * size / 4, Lift() * H)
         end
     end
     if secureOK then
@@ -649,7 +654,7 @@ local function Place(k)
         moon:SetPoint("CENTER", header, "CENTER", At(k > 0.5 and 90 or 88, k))
     end
     -- the wisp floats just above and left of the moon
-    local wx, wy = At(k > 0.5 and 90 or 88, k, 0.06)
+    local wx, wy = At(k > 0.5 and 90 or 88, k, -0.05)     -- just inside, below the moon: clear of the minimap
     wisp:SetSize(0.04 * H, 0.04 * H)
     wisp.core:SetSize(0.014 * H, 0.014 * H)
     wisp:ClearAllPoints()
@@ -1124,12 +1129,20 @@ function ns.AuraFrames(on)
                 end
                 if not auraHooked[f] then
                     auraHooked[f] = true
+                    -- held where the ring puts it, unless you move it yourself (28 Nov: the hold snapped the target
+                    -- frame back while Luke dragged it in Edit Mode). A move in Edit Mode frees that frame for good.
                     hooksecurefunc(f, "SetPoint", function(self)
                         if auraPlacing or not char or char.off or InCombatLockdown() then return end
+                        if EditModeManagerFrame and EditModeManagerFrame:IsShown() then
+                            char.auraFree = char.auraFree or {}
+                            char.auraFree[name] = true
+                            return
+                        end
+                        if char.auraFree and char.auraFree[name] then return end
                         PlaceAura(self, dy)
                     end)
                 end
-                PlaceAura(f, dy)
+                if not (char.auraFree and char.auraFree[name]) then PlaceAura(f, dy) end
             elseif auraHome[f] then
                 auraPlacing = true
                 f:ClearAllPoints()
@@ -1172,7 +1185,8 @@ function ns.TogglePanel()
         line:SetPoint("TOPLEFT")
         line:SetPoint("TOPRIGHT")
         local y, rows = -10, {}
-        local function Slider(label, lo, hi, get, set)
+        local function Slider(label, lo, hi, get, set, step)
+            step = step or 0.05
             local name = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             name:SetPoint("TOPLEFT", 12, y)
             name:SetText(label)
@@ -1184,7 +1198,7 @@ function ns.TogglePanel()
             sl:SetPoint("TOPLEFT", 12, y - 20)
             sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
             sl:SetMinMaxValues(lo, hi)
-            sl:SetValueStep(0.05)
+            sl:SetValueStep(step)
             if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
             local track = sl:CreateTexture(nil, "BACKGROUND")
             track:SetColorTexture(0.84, 0.87, 0.94, 0.35)
@@ -1192,7 +1206,7 @@ function ns.TogglePanel()
             track:SetPoint("LEFT")
             track:SetPoint("RIGHT")
             sl:SetScript("OnValueChanged", function(_, v)
-                v = math.floor(v / 0.05 + 0.5) * 0.05
+                v = math.floor(v / step + 0.5) * step
                 readout:SetText(("%d%%"):format(math.floor(v * 100 + 0.5)))
                 if not panel.quiet then set(v) end
             end)
@@ -1234,6 +1248,15 @@ function ns.TogglePanel()
         end)
         panel.mapSlider = Slider("Minimap at rest", 0.2, 1, function() return char.mapAlpha or 0.6 end,
             function(v) char.mapAlpha = v end)
+        -- the ring's height, -20% to +10% of the screen (moving it re-places the secure buttons: out of combat)
+        panel.liftSlider = Slider("Ring height", -0.2, 0.1, function() return char.lift or LIFT_DEFAULT end, function(v)
+            if InCombatLockdown() then return end
+            char.lift = v
+            Layout()
+            SetupTokens()
+            Place(t)
+            ns.Refresh()
+        end, 0.01)
         panel:SetSize(240, -y + 4)
         function panel.Refresh()
             panel.quiet = true

@@ -267,6 +267,15 @@ def main():
     assert same(bf.parent, G.UIParent) and bf.x == 0 and abs(bf.y + 0.19 * 1080) < 1e-6, (bf.x, bf.y)
     bf.SetPoint(bf, "TOPRIGHT", G.UIParent, "TOPRIGHT", -205, -13)       # Edit Mode puts it back: held
     assert bf.x == 0 and abs(bf.y + 0.19 * 1080) < 1e-6, (bf.x, bf.y)
+    # but a frame you move yourself in Edit Mode stays where you put it, from then on
+    tf = G.TargetFrame
+    lua.execute("EditModeManagerFrame = { IsShown = function() return true end }")
+    tf.SetPoint(tf, "CENTER", G.UIParent, "CENTER", 300, 200)
+    lua.execute("EditModeManagerFrame.IsShown = function() return false end")
+    assert tf.x == 300 and tf.y == 200 and G.WildringChar.auraFree.TargetFrame is True
+    tf.SetPoint(tf, "CENTER", G.UIParent, "CENTER", 310, 210)                # a later layout move isn't fought
+    assert tf.x == 310
+    lua.execute("EditModeManagerFrame = nil")
 
     # at rest: Moonfire (180) at the left edge, Wrath (0) at the right; the moon at the top of the right crescent
     H, W = 1080, 1920
@@ -285,8 +294,17 @@ def main():
     for b in btn:
         fx, fy = ns.At(b.entry.ang, 1, b.entry.dr)
         assert abs(b.x - fx) < 1e-6 and abs(b.y - fy) < 1e-6, (b.entry.ang, b.x, fx)
-        assert abs(math.hypot(b.x, b.y) - (0.35 + b.entry.dr) * H) < 1e-6      # satellites just outside the branch
-    assert abs(G.WildringMoon.y - 0.35 * H) < 1e-6 and abs(G.WildringMoon.x) < 1e-6
+        cy = ns.At(0, 1)[1]                                                    # the ring's centre (it sits a bit low)
+        assert abs(math.hypot(b.x, b.y - cy) - (0.35 + b.entry.dr) * H) < 1e-6  # satellites inside, in line
+    assert abs(G.WildringMoon.y - (0.35 - 0.06) * H) < 1e-6 and abs(G.WildringMoon.x) < 1e-6   # ring 6% low by default
+    # the height slider moves the ring, the secure places with it
+    G.SlashCmdList.WILDRING("options")
+    lua.execute("combat = false")
+    G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.1)
+    assert abs(G.WildringChar.lift + 0.1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.35 - 0.1) * H) < 1e-6
+    G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.06)
+    G.SlashCmdList.WILDRING("options")
+    lua.execute("combat = true")
     # and nothing insecure moves them in a fight
     for b in btn:
         b.protected = True
@@ -476,7 +494,7 @@ def main():
     assert G.WildringPanel.shown
     G.WildringWisp.scripts.OnClick(G.WildringWisp)
     assert not G.WildringPanel.shown
-    assert G.TargetFrame.x == 0 and abs(G.TargetFrame.y - 0.23 * 1080) < 1e-6
+    assert G.TargetFrame.x == 310, "the target frame stays where it was moved by hand"
 
     # the moon: a right-click opens the panel, never the tokens
     body = G.WildringMoon.attrs["_onclick"]
