@@ -91,6 +91,13 @@ ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
 local char                    -- WildringChar: on/off and how often you cast each spell, by name
 local function Lift() return (char and char.lift) or LIFT_DEFAULT end
 local function RFight() return (char and char.fightR) or R_FIGHT end
+--- Where your unit (head, numbers, buffs) sits: from the screen's centre, in shares of the height. Shift-drag
+-- the head to move it (WildringChar.unitPos); by default just left of you at the ring's height.
+function ns.UnitPos()
+    local p = char and char.unitPos
+    if p then return p[1], p[2] end
+    return UNIT_X, Lift()
+end
 ns.RFight = RFight
 local W, H = 1920, 1080
 local t, goal = 0, 0          -- 0 at rest, 1 in a fight; where the ring is and where it's going
@@ -638,9 +645,30 @@ if head.SetMouseMotionEnabled then head:SetMouseMotionEnabled(true) else head:En
 head:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetUnit("player")
+    GameTooltip:AddLine("Shift-drag to move (your numbers and buffs come too)", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 head:SetScript("OnLeave", function() GameTooltip:Hide() end)
+-- Shift-drag to move your unit; the numbers follow at once, your buffs when you let go (out of combat: the buff
+-- frame can't move in a fight)
+head:SetMovable(true)
+head:EnableMouse(true)
+head:RegisterForDrag("LeftButton")
+head:SetScript("OnDragStart", function(self)
+    if not IsShiftKeyDown() then return end
+    self.dragging = true
+    self:StartMoving()
+end)
+head:SetScript("OnDragStop", function(self)
+    if not self.dragging then return end
+    self:StopMovingOrSizing()
+    self.dragging = nil
+    local cx, cy = self:GetCenter()
+    local px, py = UIParent:GetCenter()
+    char.unitPos = { (cx - px) / H, (cy - py) / H }
+    ns.Place(t)
+    ns.AuraFrames(true)
+end)
 head:Hide()
 ns.head = head
 
@@ -758,8 +786,11 @@ local function Place(k)
     -- your unit, just left of you at eye level, near where the health beads sit in a fight; it stays put while
     -- the ring opens and closes (the buff frame beside it can't move in a fight): head, numbers, buffs below
     head:SetSize(0.055 * H, 0.055 * H)                   -- about the portrait's own size, so it stays sharp
-    head:ClearAllPoints()
-    head:SetPoint("CENTER", UIParent, "CENTER", UNIT_X * H, Lift() * H)
+    if not head.dragging then
+        head:ClearAllPoints()
+        local ux, uy = ns.UnitPos()
+        head:SetPoint("CENTER", UIParent, "CENTER", ux * H, uy * H)
+    end
     arcs.health.value:ClearAllPoints()
     arcs.health.value:SetPoint("BOTTOMLEFT", head, "RIGHT", 6, 1)
     arcs.power.value:ClearAllPoints()
@@ -797,6 +828,16 @@ local function Op(a)
 end
 ns.Op = Op
 
+--- A button's key and rank labels: hidden outright when they shouldn't show, not just faded (28 Nov: the keys of
+-- hidden lower ranks, c2 c3 s4 0, kept floating mid-screen); also checked from UpdateButton.
+function ns.Labels(b, keyAlpha, rankAlpha)
+    local on = b:IsShown() and (b:GetAlpha() or 0) > 0.01
+    b.key:SetAlpha(keyAlpha)
+    b.key:SetShown(on and keyAlpha > 0.01)
+    b.rankText:SetAlpha(rankAlpha)
+    b.rankText:SetShown(on and rankAlpha > 0.01)
+end
+
 function ns.Refresh()
     local rest = lerp(REST, 1, t)
     for _, b in ipairs(proxies) do
@@ -807,12 +848,11 @@ function ns.Refresh()
             -- a caster spell in cat or bear: a ghost, dim but readable, so you can see what's ready when you shift
             if b.entry.ghost and not hide and not hovering then a = math.max(a, Op(0.35)) end
             b:SetAlpha(a)
-            b.key:SetAlpha(hide and 0 or hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
-            b.rankText:SetAlpha(hide and 0 or hovering and 1 or math.max(a, Op(0.45)))
+            ns.Labels(b, hide and 0 or hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2),
+                hide and 0 or hovering and 1 or math.max(a, Op(0.45)))
         elseif b.places then
             b:SetAlpha(0)
-            b.key:SetAlpha(0)
-            b.rankText:SetAlpha(0)
+            ns.Labels(b, 0, 0)
         end
     end
     for i = 1, 2 do
@@ -1186,6 +1226,8 @@ function ns.UpdateButton(b)
         local d = b.places and b.delegate
         local action = d and d.action
         if b.command then b.key:SetText(Short((GetBindingKey(b.command)))) end
+        -- a button you can't see shows no labels either (the second check, after Refresh's)
+        if not b:IsShown() or (b:GetAlpha() or 0) <= 0.01 then b.key:Hide() b.rankText:Hide() end
         if action then
             local r = ns.RankOf(action)
             if r or not InCombatLockdown() then b.rankText:SetText(r or "") end
@@ -1323,15 +1365,17 @@ end
 -- debuffs join your unit (28 Nov): rows just under your head and numbers. Blizzard's buff frame lines its icons
 -- up against its right edge, so it's placed by its TOPRIGHT, the row ending past your numbers.
 local AURA_AT = {
-    BuffFrame = { "TOPRIGHT", UNIT_X + 0.12, -0.035, unit = true },
-    DebuffFrame = { "TOPRIGHT", UNIT_X + 0.12, -0.08, unit = true },
+    BuffFrame = { "TOPRIGHT", 0.12, -0.035, unit = true },       -- offsets from your head (UnitPos)
+    DebuffFrame = { "TOPRIGHT", 0.12, -0.08, unit = true },
     TargetFrame = { "CENTER", 0, 0.23 },
 }
 local auraHome, auraHooked, auraPlacing = {}, {}, false
 local function PlaceAura(f, at)
     auraPlacing = true
     f:ClearAllPoints()
-    f:SetPoint(at[1], UIParent, "CENTER", at[2] * H, ((at.unit and Lift() or 0) + at[3]) * H)
+    local ux, uy = 0, 0
+    if at.unit then ux, uy = ns.UnitPos() end
+    f:SetPoint(at[1], UIParent, "CENTER", (ux + at[2]) * H, (uy + at[3]) * H)
     auraPlacing = false
 end
 function ns.AuraFrames(on)
@@ -1499,6 +1543,30 @@ function ns.TogglePanel()
     if panel:IsShown() then panel:Hide() return end
     panel.Refresh()
     panel:Show()
+end
+
+--- Edit Mode: while it's open Wildring steps aside (28 Nov: "no way to edit default frames"), bringing back
+-- everything it parked and letting go of the frames it holds, so they can all be moved; anything moved there stays
+-- where you put it (the hold frees it). Closing Edit Mode tucks the rest away again. Never in a fight (Edit Mode
+-- can't open in one anyway).
+function ns.StepAside(open)
+    if InCombatLockdown() or not char or char.off then return end
+    ns.editing = open
+    if open then
+        Park(false)
+        ns.AuraFrames(false)
+        if MinimapCluster and ns.mapParent then MinimapCluster:SetParent(ns.mapParent) end
+        ns.Tracker(false)
+    else
+        Park(true)
+        ns.Minimap()
+        ns.AuraFrames(true)
+        ns.Tracker(true)
+    end
+end
+if EditModeManagerFrame and EditModeManagerFrame.HookScript then
+    EditModeManagerFrame:HookScript("OnShow", function() ns.StepAside(true) end)
+    EditModeManagerFrame:HookScript("OnHide", function() ns.StepAside(false) end)
 end
 
 --- The Quests token: brings the quest tracker back from where it's parked, or parks it again.

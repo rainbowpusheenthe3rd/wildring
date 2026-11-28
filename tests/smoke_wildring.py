@@ -74,6 +74,11 @@ local function region(name)
   function r:IsVisible() return self.shown and (self.parent == nil or self.parent == false or self.parent.IsVisible == nil or self.parent:IsVisible()) end
   function r:GetScript(k) return self.scripts[k] end
   function r:GetNumPoints() return #self.points end
+  function r:StartMoving() self.moving = true end
+  function r:StopMovingOrSizing() self.moving = false end
+  function r:GetCenter() return (self.x or 0) + 960, (self.y or 0) + 540 end
+  function r:IsShown() return self.shown end
+
   function r:GetPoint(i) return unpack(self.points[i]) end
   function r:GetAttribute(k) return self.attrs[k] end
   function r:SetFrameRef(k, v) self.refs[k] = v end
@@ -150,6 +155,8 @@ function UnitPower() return 80 end
 function UnitPowerMax() return 100 end
 function UnitPowerType() return 0 end
 function UnitLevel() return 26 end
+shift = false
+function IsShiftKeyDown() return shift end
 -- curves, as Forever's C_CurveUtil: a step holds the value of the last point at or before x; linear interpolates
 Enum = { LuaCurveType = { Linear = 0, Step = 1 } }
 C_CurveUtil = { CreateCurve = function()
@@ -486,6 +493,33 @@ def main():
     assert lc(1) == [0.55, 0.95, 0.38] and lc(0.6) == [1.0, 0.76, 0.22] and lc(0.35) == [0.93, 0.4, 0.08]
     assert lc(0.15) == [0.62, 0.1, 0.06] and lc(0) == [0.36, 0.21, 0.09]
     assert lc(0.8)[1] < 0.95 and lc(0.8)[0] > 0.55, "between green and gold"
+
+    # no label shows for a button you can't see (the hidden lower ranks' keys floated mid-screen)
+    ns.Refresh()
+    ns.UpdateButtons()
+    for b in lua.eval("frames").values():
+        if b.key and b.alpha is not None and b.alpha <= 0.01:
+            assert not b.key.shown and not b.rankText.shown, b.key.text
+    # Shift-drag your head: your unit moves, numbers at once, buffs when you let go; a plain drag does nothing
+    hd = G.WildringHead
+    hd.scripts.OnDragStart(hd)
+    assert not hd.moving, "no Shift, no move"
+    lua.execute("shift = true combat = false")
+    hd.scripts.OnDragStart(hd)
+    assert hd.moving
+    hd.x, hd.y = -300, 50
+    hd.scripts.OnDragStop(hd)
+    lua.execute("shift = false")
+    assert abs(G.WildringChar.unitPos[1] * 1080 + 300) < 1e-6 and abs(G.WildringChar.unitPos[2] * 1080 - 50) < 1e-6
+    assert abs(G.BuffFrame.x - (-300 + 0.12 * 1080)) < 1e-6 and abs(G.BuffFrame.y - (50 - 0.035 * 1080)) < 1e-6
+    # Edit Mode: Wildring steps aside (parked frames back, held ones let go), and tucks them away again after
+    ns.StepAside(True)
+    assert same(G.MainActionBar.parent, G.UIParent) and same(G.PlayerFrame.parent, G.UIParent)
+    ns.StepAside(False)
+    assert not same(G.MainActionBar.parent, G.UIParent) and not same(G.PlayerFrame.parent, G.UIParent)
+    assert abs(G.BuffFrame.x - (-300 + 0.12 * 1080)) < 1e-6
+    lua.execute("WildringChar.unitPos = nil")
+    ns.AuraFrames(True)
 
     # the XP bar stays, faint at rest and full under the mouse; the ring's opacity slider scales the resting ring
     xp = G.MainStatusTrackingBarContainer
