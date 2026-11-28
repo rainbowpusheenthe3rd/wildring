@@ -706,6 +706,15 @@ local function Layout()
     end
     for j = i + 1, #proxies do proxies[j]:Hide() proxies[j].places, proxies[j].entry = nil, nil end
     header:SetAttribute("n", i)
+    -- the caster spells on the main bar, echoed in their caster places while you're in bear or cat
+    local echoList = {}
+    for _, e in ipairs(dels) do
+        local pc = e.main and placed[e] and placed[e].caster
+        if pc and not pc.extra then
+            echoList[#echoList + 1] = { slot = e.slots.caster, ang = pc.ang, tier = pc.tier, command = e.command }
+        end
+    end
+    ns.BuildEchoes(echoList)
     ns.ApplyForm()
     return true
 end
@@ -723,6 +732,7 @@ function ns.ApplyForm()
             b.face:SetSize(s, s)
         end
     end
+    if ns.PlaceEchoes then ns.PlaceEchoes(t) end
 end
 
 ------------------------------------------------------------------------------------------------- the moon
@@ -846,6 +856,7 @@ local TOKENS = {
     { "character", "Character", "CharacterMicroButton", "/run ToggleCharacter('PaperDollFrame')" },
     { "spellbook", "Spellbook", "SpellbookMicroButton", nil },
     { "game_menu", "Game menu", "MainMenuMicroButton", nil },
+    { "professions", "Professions", "ProfessionMicroButton", "/run if ToggleProfessionsBook then ToggleProfessionsBook() end" },
 }
 ns.TOKENS = TOKENS
 local tokenButtons = {}
@@ -976,6 +987,7 @@ local function Place(k)
         arc.text:SetPoint("CENTER", UIParent, "CENTER", At(tip, k, -0.08))
     end
     ns.PlaceLiving(k)
+    if ns.PlaceEchoes then ns.PlaceEchoes(k) end
 end
 ns.Place = Place
 
@@ -1036,6 +1048,7 @@ function ns.Refresh()
     wisp:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
     living:SetAlpha(hovering and 1 or Op(1))
     for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
+    for _, f in ipairs(ns.echoes or {}) do f:SetAlpha(hovering and 1 or Op(0.4)) end
     ns.SyncCancels()
 end
 
@@ -1404,6 +1417,7 @@ function ns.UpdateButtons()
             if not ok then s.errors, s.lastError, s.errorAt = s.errors + 1, tostring(err), date("%H:%M:%S") end
         end
     end
+    if ns.UpdateEchoes then ns.UpdateEchoes() end
 end
 
 --- What one button's cooldown looks like now, for the log: the info's state and the swipe frame's.
@@ -1516,6 +1530,7 @@ function ns.Set(on)
     end
     char.off = not on
     if on then
+        pcall(ns.KeysToTopRanks)                         -- keys on the top ranks, before the ring is laid out
         Layout()
         SetupTokens()
         Park(true)
@@ -1529,6 +1544,7 @@ function ns.Set(on)
         ns.Minimap()
         ns.AuraFrames(true)
         ns.Tracker(true)
+        ns.Doll(true)
         living:Show()
         RegisterStateDriver(header, "combat", COMBAT_STATES)
         t = UnitAffectingCombat("player") and Closing() or 0
@@ -1549,6 +1565,7 @@ function ns.Set(on)
         ns.Minimap()
         ns.AuraFrames(false)
         ns.Tracker(false)
+        ns.Doll(false)
         living:Hide()
         ns.SyncCancels()
         Park(false)
@@ -1779,6 +1796,7 @@ function ns.StepAside(open)
     if open then
         Park(false)
         ns.AuraFrames(false)
+        ns.Doll(false)
         if MinimapCluster and ns.mapParent then MinimapCluster:SetParent(ns.mapParent) end
         ns.Tracker(false)
     else
@@ -1786,11 +1804,34 @@ function ns.StepAside(open)
         ns.Minimap()
         ns.AuraFrames(true)
         ns.Tracker(true)
+        ns.Doll(true)
     end
 end
 if EditModeManagerFrame and EditModeManagerFrame.HookScript then
     EditModeManagerFrame:HookScript("OnShow", function() ns.StepAside(true) end)
     EditModeManagerFrame:HookScript("OnHide", function() ns.StepAside(false) end)
+end
+
+--- Blizzard's durability doll (shown by Blizzard only while gear is damaged or broken) joins your unit, just left
+-- of your head (28 Nov: "repair doll is gone"; Forever stacks it under the minimap, which is parked). Taken out of
+-- the minimap's stack as Stillwater does it; put back when Wildring is off.
+local dollHome
+function ns.Doll(on)
+    local d = DurabilityFrame
+    if not d or InCombatLockdown() then return end
+    if on then
+        if not dollHome then dollHome = { parent = d:GetParent(), box = d.layoutParent } end
+        d.ignoreFramePositionManager = true
+        if d.layoutParent and d.layoutParent.RemoveManagedFrame then pcall(d.layoutParent.RemoveManagedFrame, d.layoutParent, d) end
+        d:SetParent(UIParent)
+        d:ClearAllPoints()
+        d:SetPoint("RIGHT", head, "LEFT", -8, 0)
+    elseif dollHome then
+        d.ignoreFramePositionManager = nil
+        d:SetParent(dollHome.parent or UIParent)
+        if dollHome.box and dollHome.box.AddManagedFrame then pcall(dollHome.box.AddManagedFrame, dollHome.box, d) end
+        dollHome = nil
+    end
 end
 
 --- The Quests token: brings the quest tracker back from where it's parked, or parks it again.
@@ -1988,6 +2029,138 @@ function ns.Drop(b)
     end)
 end
 
+-- Caster echoes (28 Nov: in bear and cat the caster spells on the main bar, Wrath, Moonfire, Regrowth and the
+-- rest, vanished from the outer ring, because the bar pages to the form's spells; "want to be able to see
+-- regrowth"). In bear and cat each one shows in its caster place as an echo: its icon, its cooldown and its key,
+-- read from the caster page's own slot, faint like the ghosts, with its tooltip on hover. Not clickable (in the
+-- form its key casts the form's spell); shift and it's a real button again in the same place.
+local echoes = {}
+local function Echo()
+    local f = CreateFrame("Frame", nil, living)
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetAllPoints()
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    if f.CreateMaskTexture then
+        local m = f:CreateMaskTexture()
+        m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        m:SetAllPoints()
+        f.icon:AddMaskTexture(m)
+    end
+    f.rim = Tex(f, "rim", "OVERLAY")
+    f.rim:SetAllPoints()
+    f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
+    f.cd:SetAllPoints()
+    f.key = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.key:SetPoint("CENTER", f, "BOTTOM", 0, 1)
+    f.key:SetShadowColor(0, 0, 0, 1)
+    f.key:SetShadowOffset(1, -1)
+    if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(true) else f:EnableMouse(true) end
+    f:SetScript("OnEnter", function(self)
+        if not self.slot then return end
+        ns.TooltipAt(self)
+        GameTooltip:SetAction(self.slot)
+        GameTooltip:AddLine("Shift out of form to cast it", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f:Hide()
+    return f
+end
+
+--- The echoes to show in bear and cat: { slot, ang, tier, command } for each caster spell on the main bar.
+function ns.BuildEchoes(list)
+    for i, e in ipairs(list) do
+        echoes[i] = echoes[i] or Echo()
+        local f = echoes[i]
+        f.slot, f.ang, f.tier, f.command = e.slot, e.ang, e.tier, e.command
+    end
+    for j = #list + 1, #echoes do echoes[j].slot = nil echoes[j]:Hide() end
+    ns.echoes = echoes
+end
+
+--- Places the echoes for blend k, shown only in bear and cat, faint like the ghosts (full while you hover).
+function ns.PlaceEchoes(k)
+    local on = ns.form == "cat" or ns.form == "bear"
+    for _, f in ipairs(echoes) do
+        if f.slot and on then
+            local s = SIZE[f.tier or 4] * H
+            f:SetSize(s, s)
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", UIParent, "CENTER", At(f.ang, k, 0))
+            f:SetAlpha(hovering and 1 or Op(0.4))
+            f:Show()
+        else
+            f:Hide()
+        end
+    end
+end
+
+--- The echoes' icons, cooldowns and keys, read from the caster page's own slots.
+function ns.UpdateEchoes()
+    for _, f in ipairs(echoes) do
+        if f.slot and f:IsShown() then                   -- only in bear and cat, where they show
+            pcall(function()
+                local tex = C_ActionBar and C_ActionBar.GetActionTexture and C_ActionBar.GetActionTexture(f.slot)
+                if (not tex or tex == 134400) and C_Spell and C_Spell.GetSpellTexture then
+                    local name = ActionSpell(f.slot)
+                    tex = (name and C_Spell.GetSpellTexture(name)) or tex
+                end
+                f.icon:SetTexture(tex)
+                f.key:SetText(Short((GetBindingKey(f.command))))
+                if C_ActionBar.GetActionCooldownDuration and f.cd.SetCooldownFromDurationObject then
+                    f.cd:SetCooldownFromDurationObject(C_ActionBar.GetActionCooldownDuration(f.slot))
+                elseif ActionButton_ApplyCooldown and C_ActionBar.GetActionCooldown then
+                    ActionButton_ApplyCooldown(f.cd, C_ActionBar.GetActionCooldown(f.slot), f.cd)
+                end
+            end)
+        end
+    end
+end
+
+--- Keys follow the top rank (28 Nov: "by default the outer ring should have keybound the highest rank"): where a
+-- spell's top rank sits on a slot with no key and a lower rank of it has one, the two swap, so that key casts the
+-- top rank and the lower rank takes the unkeyed slot. The keyed slot nearest the top in rank is the one used, so
+-- the lower keys keep the lower ranks. Out of combat; says in chat what moved. Caster page for the main bar.
+function ns.KeysToTopRanks()
+    if InCombatLockdown() or not PickupAction or not PlaceAction then return {} end
+    local groups = {}
+    for bi, bar in ipairs(BARS) do
+        for n = 1, bar[2] do
+            local d = _G[bar[1] .. n]
+            local slot = bi == 1 and n or (d and d.action)
+            if slot and Filled(slot) then
+                local name = ActionSpell(slot)
+                if name then
+                    groups[name] = groups[name] or {}
+                    table.insert(groups[name], { slot = slot, rank = tonumber(ns.RankOf(slot) or "") or 0,
+                                                 key = GetBindingKey(bar[3] .. n) })
+                end
+            end
+        end
+    end
+    local moved = {}
+    for name, g in pairs(groups) do
+        local top
+        for _, x in ipairs(g) do if not top or x.rank > top.rank then top = x end end
+        if #g > 1 and top.rank > 0 and not top.key then
+            local keyed
+            for _, x in ipairs(g) do
+                if x ~= top and x.key and (not keyed or x.rank > keyed.rank) then keyed = x end
+            end
+            if keyed then
+                ClearCursor()
+                PickupAction(top.slot)
+                PlaceAction(keyed.slot)                  -- the top rank onto the key; the lower rank on the cursor
+                PlaceAction(top.slot)                    -- the lower rank into the slot with no key
+                ClearCursor()
+                moved[#moved + 1] = ("%s rank %d on %s"):format(name, top.rank, Short(keyed.key))
+            end
+        end
+    end
+    if #moved > 0 then print("|cffa8d39fWildring|r: top ranks onto their keys: " .. table.concat(moved, ", ")) end
+    return moved
+end
+
 --- The ring's button for a spell (its main one, not a lower rank), by name; nil if it isn't on the ring.
 function ns.ButtonFor(name, alt)
     for _, b in ipairs(proxies) do
@@ -2076,6 +2249,7 @@ SlashCmdList.WILDRING = function(msg)
         char.minimap = not char.minimap
         ns.Minimap()
     elseif msg == "relayout" then
+        pcall(ns.KeysToTopRanks)
         if Layout() then
             Place(t) ns.UpdateButtons() ns.Refresh()
             print("|cffa8d39fWildring|r: spells placed by how often you cast them")

@@ -364,6 +364,9 @@ def main():
                 assert b.places.cat.ang == b.places.caster.ang and b.places.cat.dr == 0, b.places.cat.name
     assert rejuv.entry.ghost and rejuv.alpha >= 0.35 - 1e-9, rejuv.alpha
     assert rejuv.x != 99999, "it keeps a (faint) place in cat"
+    # the caster spells of the main bar echo in their caster places in cat: icon from the caster page's slot
+    echo = [f for f in ns.echoes.values() if f.slot == 2][0]                      # Moonfire, slot 2
+    assert echo.shown and echo.ang == ab2.places.caster.ang and echo.icon.path == "icon2", (echo.shown, echo.icon.path)
     # shifting in a fight: the secure snippet uses the form's places
     lua.execute("combat = true")
     for b in btn:
@@ -661,6 +664,27 @@ def main():
     assert keys["Aquatic Form"] == "CTRL-MOUSEWHEELUP" and ns.Short(keys["Bear Form"]) == "aWd"
     G.SlashCmdList.WILDRING("relayout")
     print("forms: a full ring still leaves the bear page room; the wheel keys of Moonwater's forms show")
+
+    # keys follow the top rank: Thorns' rank 3 on an unbound slot, its rank 1 on Ctrl-E: they swap
+    lua.execute("""
+      combat = false
+      spells[7001], spells[7002] = "Thorns", "Thorns"
+      local sub = C_Spell.GetSpellSubtext
+      C_Spell.GetSpellSubtext = function(id) if id == 7001 then return "Rank 3" elseif id == 7002 then return "Rank 1" end return sub(id) end
+      slots[64], slots[65] = 7001, 7002
+      binds.MULTIACTIONBAR1BUTTON5 = "CTRL-E"
+      cursor = nil
+      function PickupAction(s) cursor, slots[s] = slots[s], nil end
+      function PlaceAction(s) local old = slots[s] slots[s] = cursor cursor = old end
+      function ClearCursor() cursor = nil end
+      for i = 4, 5 do local b = _G["MultiBarBottomLeftButton" .. i] if b then b.action = 60 + i end end
+    """)
+    moved = ns.KeysToTopRanks()
+    assert G.slots[65] == 7001 and G.slots[64] == 7002, (G.slots[64], G.slots[65])
+    assert len(moved) == 1 and "Thorns rank 3 on cE" in moved[1], list(moved.values())
+    assert len(ns.KeysToTopRanks()) == 0, "already right: nothing moves"
+    lua.execute("slots[64], slots[65], binds.MULTIACTIONBAR1BUTTON5 = nil, nil, nil")
+    print("keys follow the top rank; caster spells echo in bear and cat")
 
     # switching off puts everything back; switching in a fight waits
     lua.execute("combat = true")

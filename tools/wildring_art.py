@@ -103,6 +103,24 @@ def small():
     save(dot.filter(ImageFilter.GaussianBlur(1.5)), "dot")
 
 
+def professions():
+    """The Professions token: a mortar and pestle on the same indigo paper disc as the other tokens."""
+    s = 256
+    c = s / 2
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((8, 8, s - 8, s - 8), fill=(24, 22, 52, 255))
+    d.ellipse((8, 8, s - 8, s - 8), outline=(214, 222, 240, 255), width=7)
+    silver = (214, 222, 240, 255)
+    d.pieslice((c - 70, c - 40, c + 70, c + 90), 0, 180, fill=silver)                 # the bowl
+    d.rectangle((c - 76, c + 18, c + 76, c + 28), fill=silver)                        # its rim
+    d.line((c + 10, c + 10, c + 62, c - 72), fill=(200, 170, 140, 255), width=16)    # the pestle
+    d.ellipse((c + 48, c - 86, c + 76, c - 58), fill=(200, 170, 140, 255))
+    leaf = leaf_img().resize((60, 60), Image.LANCZOS).rotate(30, resample=Image.BICUBIC)
+    im.alpha_composite(leaf, (int(c - 70), int(c - 70)))                              # a herb going in
+    save(im, "professions", 128)
+
+
 def extra_thorns():
     """Magic, disease and untyped thorns, each its own shape: a diamond spike, a knobbled one, a plain one."""
     s = 256
@@ -149,6 +167,7 @@ def main():
     small()
     extra_thorns()
     grey_leaves()
+    professions()
     for name in COPY:
         save(Image.open(MOCK / f"{name}.png").convert("RGBA"), name, 128)
     save(leaf_img(), "leaf", 64)
