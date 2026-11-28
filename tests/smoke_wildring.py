@@ -263,6 +263,15 @@ def main():
     lua.execute("C_ActionBar.GetActionCooldown = function() error('attempt to compare a secret value') end")
     ns.UpdateButtons()                                    # one failing button never stops the others
     lua.execute("C_ActionBar.GetActionCooldown = function() return { startTime = 0, duration = 0 } end")
+    # in a fight the times are sealed: the swipe takes a duration object instead, which carries them untouched
+    lua.execute("C_ActionBar.GetActionCooldownDuration = function(a) return { slot = a } end")
+    ns.UpdateButtons()
+    assert all(b.cdVia == "duration" for b in btn), [b.cdVia for b in btn]
+    lua.execute("C_ActionBar.GetActionCooldownDuration = nil")
+    # the spell you last used wears the yellow ring, the rest don't
+    ns.Pressed(2)
+    assert [b.press.shown for b in btn if same(b.delegate, G.ActionButton2)] == [True]
+    assert not any(b.press.shown for b in btn if not same(b.delegate, G.ActionButton2))
     print("ranked: one place per spell, the two most cast at eye level, each with its key; proxies click on release")
 
     # parked: Blizzard's bars, buffs, minimap and menu sit in a hidden frame

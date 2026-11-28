@@ -387,9 +387,21 @@ local function Proxy(i)
     b.glow:SetPoint("TOPLEFT", -10, 10)
     b.glow:SetPoint("BOTTOMRIGHT", 10, -10)
     b.glow:Hide()
-    b.cd = CreateFrame("Cooldown", nil, b.face, "CooldownFrameTemplate")
+    -- The cooldown swipes sit on a plain frame laid over the face, not inside the secure button (28 Nov, the log:
+    -- in a fight SetCooldown, protected and given sealed times from addon code, failed 15,365 times). Fed by a
+    -- duration object (C_ActionBar.GetActionCooldownDuration), which carries the sealed times without us reading
+    -- them. The same frame holds the yellow ring of the spell you last used.
+    b.cdHost = CreateFrame("Frame", nil, ns.keyf)
+    b.cdHost:SetAllPoints(b.face)
+    b.cd = CreateFrame("Cooldown", nil, b.cdHost, "CooldownFrameTemplate")
     b.cd:SetAllPoints()
-    b.chargeCd = CreateFrame("Cooldown", nil, b.face, "CooldownFrameTemplate")   -- charges, as Blizzard's buttons have
+    b.press = b.cdHost:CreateTexture(nil, "OVERLAY", nil, 3)
+    b.press:SetTexture(DIR .. "rim")
+    b.press:SetVertexColor(1.0, 0.82, 0.22)
+    b.press:SetPoint("TOPLEFT", -3, 3)
+    b.press:SetPoint("BOTTOMRIGHT", 3, -3)
+    b.press:Hide()
+    b.chargeCd = CreateFrame("Cooldown", nil, b.cdHost, "CooldownFrameTemplate")   -- charges, as Blizzard's buttons have
     b.chargeCd:SetAllPoints()
     if b.chargeCd.SetDrawSwipe then b.chargeCd:SetDrawSwipe(false) end
     if b.cd.SetUseCircularEdge then b.cd:SetUseCircularEdge(true) end
@@ -839,6 +851,8 @@ ns.Op = Op
 -- hidden lower ranks, c2 c3 s4 0, kept floating mid-screen); also checked from UpdateButton.
 function ns.Labels(b, keyAlpha, rankAlpha)
     local on = b:IsShown() and (b:GetAlpha() or 0) > 0.01
+    b.cdHost:SetShown(on)                                -- the swipe and yellow ring go with the button
+    b.cdHost:SetAlpha(b:GetAlpha() or 0)
     b.key:SetAlpha(keyAlpha)
     b.key:SetShown(on and keyAlpha > 0.01)
     b.rankText:SetAlpha(rankAlpha)
@@ -1218,6 +1232,7 @@ function ns.CooldownSeen(b, info)
         return tostring(v)
     end
     s.info = info and ("active=%s duration=%s"):format(show(info.isActive), show(info.duration)) or "none"
+    s.via = b.cdVia                                      -- duration object or Blizzard's function
     -- the last moment alone can't tell "never ran" from "ran and ended": count the times it was seen running
     local act = info and info.isActive
     if issecretvalue and issecretvalue(act) then s.sealedSeen = (s.sealedSeen or 0) + 1
@@ -1261,7 +1276,16 @@ function ns.UpdateButton(b)
             if C_ActionBar and C_ActionBar.GetActionCooldown then
                 local cd = C_ActionBar.GetActionCooldown(action)
                 local charges = C_ActionBar.GetActionCharges and C_ActionBar.GetActionCharges(action)
-                if ActionButton_ApplyCooldown then
+                -- first the duration object, which carries sealed times untouched (works in a fight); else
+                -- Blizzard's own function, which works out of one
+                local viaDuration = C_ActionBar.GetActionCooldownDuration and b.cd.SetCooldownFromDurationObject
+                    and pcall(function()
+                        b.cd:SetCooldownFromDurationObject(C_ActionBar.GetActionCooldownDuration(action))
+                    end)
+                if viaDuration then
+                    b.cdVia = "duration"
+                elseif ActionButton_ApplyCooldown then
+                    b.cdVia = "blizzard"
                     ActionButton_ApplyCooldown(b.cd, cd, b.chargeCd, charges)
                 elseif cd then
                     b.cd:SetCooldown(cd.startTime, cd.duration)
@@ -1677,6 +1701,16 @@ end)
 -- Leaves curl and turn gold as time passes, with no event to say so.
 C_Timer.NewTicker(1, function() if char and not char.off then ns.ScanAuras() end end)
 
+-- The spell you last used wears a yellow ring (28 Nov: "the last pressed keybind should highlight the relevant
+-- icon in a yellow circle"). Every key press and click on an action ends in UseAction, so it's watched there.
+function ns.Pressed(slot)
+    for _, b in ipairs(proxies) do
+        local d = b.delegate
+        b.press:SetShown(d ~= nil and d.action == slot)
+    end
+end
+if UseAction then hooksecurefunc("UseAction", function(slot) pcall(ns.Pressed, slot) end) end
+
 -- A proc on a Blizzard button lights its proxy.
 if ActionButtonSpellAlertManager then
     local function mark(button, on)
@@ -1704,8 +1738,8 @@ SlashCmdList.WILDRING = function(msg)
         local c = char.diag and char.diag.cd
         print(("|cffa8d39fWildring|r cooldowns: %s"):format(c and ("%d button updates, %d errors; last error %s at %s; top spell's cooldown %s; swipe %s at %s"):format(c.runs, c.errors, tostring(c.lastError), tostring(c.errorAt), tostring(c.info), tostring(c.swipe), tostring(c.at)) or "nothing yet"))
         if c then
-            print(("|cffa8d39fWildring|r cooldown seen running %d times (last %s; swipe then %s), sealed %d times"):format(
-                c.activeSeen or 0, tostring(c.activeAt), tostring(c.swipeWhenActive), c.sealedSeen or 0))
+            print(("|cffa8d39fWildring|r cooldown seen running %d times (last %s; swipe then %s), sealed %d times; via %s"):format(
+                c.activeSeen or 0, tostring(c.activeAt), tostring(c.swipeWhenActive), c.sealedSeen or 0, tostring(c.via)))
         end
         -- labels showing for buttons you can't see (28 Nov: c2, c3, s4 and 0 floating mid-screen)
         local stray = {}
