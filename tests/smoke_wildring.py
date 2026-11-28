@@ -111,7 +111,7 @@ function UnregisterStateDriver(f, s) drivers[s] = nil end
 -- the action slots: what each holds, and the spells' names
 slots = {}
 spells = { [5176] = "Wrath", [8921] = "Moonfire", [2912] = "Starfire", [774] = "Rejuvenation", [8936] = "Regrowth",
-           [5185] = "Healing Touch", [339] = "Entangling Roots", [1126] = "Mark of the Wild", [467] = "Thorns", [5177] = "Wrath", [5178] = "Wrath" }
+           [5185] = "Healing Touch", [339] = "Entangling Roots", [1126] = "Mark of the Wild", [467] = "Thorns", [5177] = "Wrath", [5178] = "Wrath", [1082] = "Claw", [1822] = "Rake" }
 C_ActionBar = {
   HasAction = function(a) return slots[a] ~= nil end,
   GetActionTexture = function(a) return "icon" .. a end,
@@ -120,6 +120,8 @@ C_ActionBar = {
 }
 function GetActionInfo(a) if slots[a] then return "spell", slots[a] end end
 C_Spell = { GetSpellName = function(id) return spells[id] end }
+bonus = 0
+function GetBonusBarOffset() return bonus end
 known = {}
 function IsPlayerSpell(id) return known[id] == true end
 binds = { ACTIONBUTTON1 = "1", ACTIONBUTTON2 = "SHIFT-2", MULTIACTIONBAR1BUTTON1 = "CTRL-Q" }
@@ -198,7 +200,7 @@ def main():
     assert G.WildringChar.uses["Moonfire"] == 30 and G.WildringChar.uses["Wrath"] == 20
     fire(E, "PLAYER_ENTERING_WORLD")
     lua.execute("advance(1.1)")
-    assert G.WildringHeader.shown and G.drivers["combat"] == "[combat] 1; 0"
+    assert G.WildringHeader.shown and G.drivers["combat"] == ns.COMBAT_STATES and "[bonusbar:1] cat" in ns.COMBAT_STATES
     prox = {int(k): v for k, v in lua.eval("{}").items()}
     btn = [G["WildringButton" + str(i)] for i in range(1, 10)]
     wraths = [b for b in btn if G.C_Spell.GetSpellName(G.slots[b.attrs["clickbutton"].action]) == "Wrath"]
@@ -212,7 +214,8 @@ def main():
             by_name[G.C_Spell.GetSpellName(G.slots[d.action])] = b
     assert by_name["Moonfire"].entry.ang == 180 and by_name["Wrath"].entry.ang == 0, "the two most cast at eye level"
     assert by_name["Rejuvenation"].entry.rank == 3 and by_name["Starfire"].entry.rank == 4
-    assert by_name["Moonfire"].w > by_name["Rejuvenation"].w > by_name["Healing Touch"].w * 0.99
+    assert by_name["Moonfire"].face.w > by_name["Rejuvenation"].face.w >= by_name["Healing Touch"].face.w
+    assert by_name["Moonfire"].w == by_name["Healing Touch"].w, "the secure buttons are one size; their faces differ"
     assert same(by_name["Moonfire"].attrs["clickbutton"], G.ActionButton2)
     assert by_name["Moonfire"].key.text == "s2" and by_name["Wrath"].key.text == "1" and by_name["Rejuvenation"].key.text == "cQ"
     assert by_name["Starfire"].key.text == ""
@@ -245,7 +248,7 @@ def main():
     # the secure snippet: in a fight every button lands exactly where the glide ends
     snippet = G.WildringHeader.attrs["_onstate-combat"]
     run = lua.eval("function(body, self, ns) local f = assert(loadstring('local self, newstate = ...\\n' .. body)) "
-                   "f(self, '1') end")
+                   "f(self, 'caster') end")
     lua.execute("combat = true")
     G.WildringButton1.protected = False                  # the snippet runs in the secure environment
     for b in btn:
@@ -268,6 +271,45 @@ def main():
                  "f.scripts.OnUpdate(f, 0.05) end end end")()
     assert ns.char and lua.eval("true")
     print("rest at the edges, a fight round you: the snippet and the glide agree; no secure move in combat")
+
+    # cat form: its own ring. The main bar pages to 73-84 (Claw on ActionButton1, Rake on 2); casts in cat count for cat
+    lua.execute("combat = false slots[73], slots[74] = 1082, 1822 bonus = 1")
+    for _ in range(5):
+        fire(E, "UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 1822)
+    assert G.WildringChar.formUses.cat["Rake"] == 5 and G.WildringChar.formUses.caster["Moonfire"] == 30
+    G.SlashCmdList.WILDRING("relayout")
+    btn = [G["WildringButton" + str(i)] for i in range(1, 10)]
+    ab1 = [b for b in btn if same(b.delegate, G.ActionButton1)][0]
+    ab2 = [b for b in btn if same(b.delegate, G.ActionButton2)][0]
+    assert ab2.places.cat.name == "Rake" and ab2.places.cat.ang == 180, "Rake, cast most in cat, at eye level"
+    assert ab1.places.cat.name == "Claw" and ab1.places.cat.ang == 0
+    assert ab1.places.caster.name == "Wrath" and ab2.places.caster.name == "Moonfire"
+    rejuv = [b for b in btn if b.places and b.places.caster and b.places.caster.name == "Rejuvenation"][0]
+    assert rejuv.places.cat is None and rejuv.attrs["fx-cat"] == 99999, "caster spells have no place in cat"
+    fire(E, "UPDATE_SHAPESHIFT_FORM")
+    lua.execute("advance(0)")
+    assert ab2.entry.name == "Rake" and rejuv.entry is None and rejuv.alpha == 0
+    assert rejuv.x == 99999, "out of combat, a spell with no place in cat moves out of the way"
+    # shifting in a fight: the secure snippet uses the form's places
+    lua.execute("combat = true")
+    for b in btn:
+        b.protected = False
+    G.WildringMoon.protected = False
+    run_in = lua.eval("function(body, self, state) local f = assert(loadstring('local self, newstate = ...\\n' .. body)) "
+                      "f(self, state) end")
+    run_in(snippet, G.WildringHeader, "caster")
+    assert abs(ab2.x - ns.At(180, 1)[0]) < 1e-6 and ab2.places.caster.ang == 180
+    run_in(snippet, G.WildringHeader, "cat")
+    assert abs(ab2.x - ns.At(180, 1)[0]) < 1e-6 and abs(ab1.x - ns.At(0, 1)[0]) < 1e-6
+    assert abs(rejuv.x - 99999) < 1e-6
+    for b in btn:
+        b.protected = True
+    G.WildringMoon.protected = True
+    lua.execute("combat = false bonus = 0")
+    fire(E, "UPDATE_SHAPESHIFT_FORM")
+    lua.execute("advance(0)")
+    assert ab2.entry.name == "Moonfire" and rejuv.entry.name == "Rejuvenation"
+    print("forms: each its own ring, by its own casts; the snippet moves to the form's places in a fight")
 
     # the fight ends: the ring waits for calm, and stays shut if the fight comes back
     lua.execute("combat = false")

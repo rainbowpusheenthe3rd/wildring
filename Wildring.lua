@@ -250,33 +250,37 @@ local function Ref(frame, label, target)
     else frame:SetFrameRef(label, target) end
 end
 
---- One proxy button: secure, clicking a Blizzard button; a round icon, a rim, a cooldown, a glow.
+--- One proxy button: secure, clicking a Blizzard button. The button is one size (the largest tier) because the
+-- game won't let a secure button be resized in a fight; what you see (icon, rim, cooldown, glow) sits on a face
+-- inside it, sized for the spell's tier in the form you're in.
 local function Proxy(i)
     local b = CreateFrame("Button", "WildringButton" .. i, header, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyUp")
     b:SetAttribute("type", "click")
     b:SetAttribute("useOnKeyDown", false)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.face = CreateFrame("Frame", nil, b)
+    b.face:SetPoint("CENTER")
+    b.icon = b.face:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
-    if b.CreateMaskTexture then
-        local m = b:CreateMaskTexture()
+    if b.face.CreateMaskTexture then
+        local m = b.face:CreateMaskTexture()
         m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         m:SetAllPoints()
         b.icon:AddMaskTexture(m)
     end
-    b.rim = b:CreateTexture(nil, "OVERLAY")
+    b.rim = b.face:CreateTexture(nil, "OVERLAY")
     b.rim:SetTexture(DIR .. "rim")
     b.rim:SetPoint("TOPLEFT", -2, 2)
     b.rim:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.glow = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.glow = b.face:CreateTexture(nil, "OVERLAY", nil, 2)
     b.glow:SetTexture(DIR .. "glow")
     b.glow:SetBlendMode("ADD")
     b.glow:SetPoint("TOPLEFT", -10, 10)
     b.glow:SetPoint("BOTTOMRIGHT", 10, -10)
     b.glow:Hide()
-    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd = CreateFrame("Cooldown", nil, b.face, "CooldownFrameTemplate")
     b.cd:SetAllPoints()
-    b.chargeCd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")   -- charges, as Blizzard's buttons have
+    b.chargeCd = CreateFrame("Cooldown", nil, b.face, "CooldownFrameTemplate")   -- charges, as Blizzard's buttons have
     b.chargeCd:SetAllPoints()
     if b.chargeCd.SetDrawSwipe then b.chargeCd:SetDrawSwipe(false) end
     if b.cd.SetUseCircularEdge then b.cd:SetUseCircularEdge(true) end
@@ -291,65 +295,132 @@ local function Proxy(i)
         end
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
-    -- the key that presses it, just under it; on a plain frame so it can stay readable when the button is faint
+    -- the key that presses it, just under its face; on a plain frame so it stays readable when the button is faint
     b.key = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.key:SetPoint("TOP", b, "BOTTOM", 0, -2)
+    b.key:SetPoint("TOP", b.face, "BOTTOM", 0, -2)
     b:HookScript("OnShow", function(self) self.key:Show() end)
     b:HookScript("OnHide", function(self) self.key:Hide() end)
     b:Hide()
     return b
 end
 
---- Ranks the filled slots by how often you cast their spell, and gives each a place on the ring.
--- Runs out of combat only: it moves and sets up secure buttons.
+-- Each form has its own ring (27 Nov: in cat form the caster spells kept the best places, greyed out, and Claw
+-- and Rake sat where the caster ranking had put them). Moonwater pages the main bar with the form: cat 73-84,
+-- prowl 85-96 (the same spells), bear 97-108, moonkin 109-120; the other bars don't page.
+local FORM_OFFSET = { caster = 0, cat = 72, bear = 96, moonkin = 108 }
+local FORM_OF_BONUS = { [0] = "caster", [1] = "cat", [2] = "cat", [3] = "bear", [4] = "moonkin" }
+ns.FORM_OFFSET = FORM_OFFSET
+local AWAY = 99999                                       -- where a button with no place in this form waits
+local SIDE_IF_USED = { cat = true, bear = true }         -- forms whose side-bar spells must earn a place
+-- The combat state driver: "rest" out of combat, else the form (bonus bar 1 cat, 2 prowl, 3 bear, 4 moonkin).
+local COMBAT_STATES = "[nocombat] rest; [bonusbar:1] cat; [bonusbar:2] cat; [bonusbar:3] bear; [bonusbar:4] moonkin; caster"
+ns.COMBAT_STATES = COMBAT_STATES
+
+--- The form you're in, as the ring knows it.
+function ns.Form()
+    return FORM_OF_BONUS[GetBonusBarOffset and GetBonusBarOffset() or 0] or "caster"
+end
+
+--- Casts of each spell in this form (the old single count is the caster's, from before forms were counted).
+local function FormUses(form)
+    char.formUses = char.formUses or {}
+    if not char.formUses.caster then char.formUses.caster = char.uses end
+    char.formUses[form] = char.formUses[form] or {}
+    return char.formUses[form]
+end
+ns.FormUses = FormUses
+
+--- For every form: ranks the filled slots by how often you cast their spell in that form, and gives each a place.
+-- Runs out of combat only: it sets up secure buttons. Their places in every form go into attributes, so the
+-- secure combat snippet can move them when you shift in a fight.
 local function Layout()
     if InCombatLockdown() then return false end
     W, H = UIParent:GetWidth(), UIParent:GetHeight()
-    local found, order = {}, 0
-    for _, bar in ipairs(BARS) do
+    local dels, order = {}, 0
+    for bi, bar in ipairs(BARS) do
         for n = 1, bar[2] do
             local d = _G[bar[1] .. n]
-            if d and Filled(d.action) then
+            if d then
                 order = order + 1
-                local name = ActionSpell(d.action)
-                found[#found + 1] = { delegate = d, name = name, uses = name and char.uses[name] or 0, order = order,
-                                      command = bar[3] .. n }
+                local slots = {}
+                for f, off in pairs(FORM_OFFSET) do slots[f] = bi == 1 and (n + off) or d.action end
+                dels[#dels + 1] = { delegate = d, command = bar[3] .. n, order = order, slots = slots, main = bi == 1 }
             end
         end
     end
-    -- one place per spell: the first slot holding it (Moonwater's top rank); its other ranks go to the end,
-    -- still on the ring and still bound, but faintest
-    local seen = {}
-    for _, e in ipairs(found) do
-        if e.name and seen[e.name] then e.uses, e.extra = -1, true
-        elseif e.name then seen[e.name] = true end
+    local placed = {}
+    for f in pairs(FORM_OFFSET) do
+        local uses, found = FormUses(f), {}
+        for _, e in ipairs(dels) do
+            local a = e.slots[f]
+            if Filled(a) then
+                local name = ActionSpell(a)
+                local n = name and uses[name] or 0
+                -- in cat and bear the side bars still hold caster spells: only the ones you cast in that form
+                if e.main or not SIDE_IF_USED[f] or n > 0 then
+                    found[#found + 1] = { e = e, name = name, uses = n, order = e.order }
+                end
+            end
+        end
+        -- one place per spell: the first slot holding it (Moonwater's top rank); its other ranks go last, faintest
+        local seen = {}
+        for _, x in ipairs(found) do
+            if x.name and seen[x.name] then x.uses, x.extra = -1, true
+            elseif x.name then seen[x.name] = true end
+        end
+        table.sort(found, function(a, b)
+            if a.uses ~= b.uses then return a.uses > b.uses end
+            return a.order < b.order
+        end)
+        for rank = 1, math.min(#found, MAX) do
+            local x = found[rank]
+            placed[x.e] = placed[x.e] or {}
+            placed[x.e][f] = { rank = rank, tier = x.extra and 4 or Tier(rank), ang = ANGLES[rank], extra = x.extra,
+                               name = x.name, command = x.e.command }
+        end
     end
-    table.sort(found, function(a, b)
-        if a.uses ~= b.uses then return a.uses > b.uses end
-        return a.order < b.order
-    end)
     wipe(entries)
-    for rank = 1, math.min(#found, MAX) do
-        local e = found[rank]
-        e.rank, e.tier, e.ang = rank, e.extra and 4 or Tier(rank), ANGLES[rank]
-        entries[rank] = e
-        local b = proxies[rank] or Proxy(rank)
-        proxies[rank] = b
-        b.entry, b.delegate = e, e.delegate
-        b:SetAttribute("clickbutton", e.delegate)
-        local s = SIZE[e.tier] * H
-        b:SetSize(s, s)
-        local fx, fy = At(e.ang, 1)
-        b:SetAttribute("fx", fx)
-        b:SetAttribute("fy", fy)
-        Ref(header, "b" .. rank, b)
-        b:Show()
+    local i, big = 0, SIZE[1] * H
+    for _, e in ipairs(dels) do
+        if placed[e] then
+            i = i + 1
+            local b = proxies[i] or Proxy(i)
+            proxies[i] = b
+            b.delegate, b.places, b.command = e.delegate, placed[e], e.command
+            b:SetAttribute("clickbutton", e.delegate)
+            b:SetSize(big, big)
+            for f in pairs(FORM_OFFSET) do
+                local pl = b.places[f]
+                local fx, fy = AWAY, AWAY
+                if pl then fx, fy = At(pl.ang, 1) end
+                b:SetAttribute("fx-" .. f, fx)
+                b:SetAttribute("fy-" .. f, fy)
+            end
+            Ref(header, "b" .. i, b)
+            b:Show()
+            entries[#entries + 1] = b
+        end
     end
-    for i = #entries + 1, #proxies do proxies[i]:Hide() proxies[i].entry = nil end
-    header:SetAttribute("n", #entries)
+    for j = i + 1, #proxies do proxies[j]:Hide() proxies[j].places, proxies[j].entry = nil, nil end
+    header:SetAttribute("n", i)
+    ns.ApplyForm()
     return true
 end
 ns.Layout = Layout
+
+--- Points each button at its place in the form you're in: its tier, its face's size. A button with no place in
+-- this form goes clear (it can't be hidden in a fight).
+function ns.ApplyForm()
+    local f = ns.Form()
+    ns.form = f
+    for _, b in ipairs(proxies) do
+        if b.places then
+            b.entry = b.places[f]
+            local s = (b.entry and SIZE[b.entry.tier] or SIZE[4]) * H
+            b.face:SetSize(s, s)
+        end
+    end
+end
 
 ------------------------------------------------------------------------------------------------- the moon
 -- The moon at the top: a secure click opens or closes the six tokens, in a fight too.
@@ -439,13 +510,15 @@ local function SetupTokens()
 end
 
 -- In a fight nothing may move secure buttons but a secure snippet: the state driver places the ring there.
+-- The state is the form you're in, in a fight ("rest" out of one): each button's place for that form is in its
+-- attributes (fx-<form>, fy-<form>), set by Layout.
 header:SetAttribute("_onstate-combat", [[
-    if newstate ~= "1" then return end
+    if newstate == "rest" then return end
     for i = 1, self:GetAttribute("n") or 0 do
         local b = self:GetFrameRef("b" .. i)
         if b then
             b:ClearAllPoints()
-            b:SetPoint("CENTER", self, "CENTER", b:GetAttribute("fx"), b:GetAttribute("fy"))
+            b:SetPoint("CENTER", self, "CENTER", b:GetAttribute("fx-" .. newstate), b:GetAttribute("fy-" .. newstate))
         end
     end
     local m = self:GetFrameRef("moon")
@@ -476,6 +549,9 @@ local function Place(k)
             if b.entry then
                 b:ClearAllPoints()
                 b:SetPoint("CENTER", header, "CENTER", At(b.entry.ang, k))
+            elseif b.places then
+                b:ClearAllPoints()
+                b:SetPoint("CENTER", header, "CENTER", AWAY, AWAY)      -- no place in this form
             end
         end
         moon:ClearAllPoints()
@@ -509,6 +585,9 @@ function ns.Refresh()
             local a = hovering and 1 or Op(OPACITY[b.entry.tier] * rest)
             b:SetAlpha(a)
             b.key:SetAlpha(hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
+        elseif b.places then
+            b:SetAlpha(0)
+            b.key:SetAlpha(0)
         end
     end
     for i = 1, 2 do
@@ -783,9 +862,9 @@ end
 --- One button: its key, icon, usability and cooldown.
 function ns.UpdateButton(b)
     do
-        local d = b.entry and b.delegate
+        local d = b.places and b.delegate
         local action = d and d.action
-        if b.entry then b.key:SetText(Short((GetBindingKey(b.entry.command)))) end
+        if b.command then b.key:SetText(Short((GetBindingKey(b.command)))) end
         if action then
             local tex = C_ActionBar and C_ActionBar.GetActionTexture and C_ActionBar.GetActionTexture(action)
                 or (GetActionTexture and GetActionTexture(action))
@@ -856,7 +935,7 @@ function ns.Set(on)
         ns.AuraFrames(true)
         ns.Tracker(true)
         living:Show()
-        RegisterStateDriver(header, "combat", "[combat] 1; 0")
+        RegisterStateDriver(header, "combat", COMBAT_STATES)
         t = UnitAffectingCombat("player") and 1 or 0
         goal = t
         Place(t)
@@ -1103,7 +1182,11 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then
             local name = SpellName(a3)
-            if name then char.uses[name] = (char.uses[name] or 0) + 1 end
+            if name then
+                char.uses[name] = (char.uses[name] or 0) + 1
+                local fu = FormUses(ns.Form())
+                if fu ~= char.uses then fu[name] = (fu[name] or 0) + 1 end
+            end
         end
         return
     end
@@ -1126,6 +1209,14 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     elseif e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" or e == "UNIT_POWER_UPDATE" or e == "UNIT_POWER_FREQUENT" or e == "UNIT_MAXPOWER"
         or e == "UNIT_DISPLAYPOWER" then
         if a1 == "player" then ns.UpdateArcs() end
+    elseif e == "UPDATE_SHAPESHIFT_FORM" or e == "UPDATE_BONUS_ACTIONBAR" then
+        -- a new form: its own ring (in a fight the secure snippet has moved the buttons already)
+        C_Timer.After(0, function()
+            pcall(ns.ApplyForm)
+            if not InCombatLockdown() then Place(t) end
+            ns.Refresh()
+            ns.UpdateButtons()
+        end)
     elseif e == "ACTIONBAR_SLOT_CHANGED" then
         if InCombatLockdown() then relayoutDue = true else Layout() Place(t) end
         C_Timer.After(0, ns.UpdateButtons)
