@@ -135,7 +135,7 @@ end
 for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer",
                      "BagsBar", "CharacterMicroButton", "QuestLogMicroButton", "MainMenuMicroButton",
                      "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer", "ObjectiveTrackerFrame",
-                     "TargetFrame" }) do
+                     "TargetFrame", "PlayerFrame" }) do
   local f = CreateFrame("Frame", n) f.parent = UIParent
 end
 -- auras
@@ -149,6 +149,7 @@ function UnitHealthMax() return healthMax end
 function UnitPower() return 80 end
 function UnitPowerMax() return 100 end
 function UnitPowerType() return 0 end
+function UnitLevel() return 26 end
 -- curves, as Forever's C_CurveUtil: a step holds the value of the last point at or before x; linear interpolates
 Enum = { LuaCurveType = { Linear = 0, Step = 1 } }
 C_CurveUtil = { CreateCurve = function()
@@ -330,11 +331,11 @@ def main():
     assert ab1.places.cat.name == "Claw" and ab1.places.cat.ang == 0
     assert ab1.places.caster.name == "Wrath" and ab2.places.caster.name == "Moonfire"
     rejuv = [b for b in btn if b.places and b.places.caster and b.places.caster.name == "Rejuvenation"][0]
-    assert rejuv.places.cat is None and rejuv.attrs["fx-cat"] == 99999, "caster spells have no place in cat"
+    assert rejuv.places.cat.tier == 4 and rejuv.places.cat.rank > ab1.places.cat.rank, "caster spells: last and faintest in cat"
     fire(E, "UPDATE_SHAPESHIFT_FORM")
     lua.execute("advance(0)")
-    assert ab2.entry.name == "Rake" and rejuv.entry is None and rejuv.alpha == 0
-    assert rejuv.x == 99999, "out of combat, a spell with no place in cat moves out of the way"
+    assert ab2.entry.name == "Rake" and rejuv.entry.tier == 4
+    assert rejuv.x != 99999, "it keeps a (faint) place in cat"
     # shifting in a fight: the secure snippet uses the form's places
     lua.execute("combat = true")
     for b in btn:
@@ -346,7 +347,6 @@ def main():
     assert abs(ab2.x - ns.At(180, 1)[0]) < 1e-6 and ab2.places.caster.ang == 180
     run_in(snippet, G.WildringHeader, "cat")
     assert abs(ab2.x - ns.At(180, 1)[0]) < 1e-6 and abs(ab1.x - ns.At(0, 1)[0]) < 1e-6
-    assert abs(rejuv.x - 99999) < 1e-6
     for b in btn:
         b.protected = True
     G.WildringMoon.protected = True
@@ -388,7 +388,9 @@ def main():
         { name = 'Curse of Weakness', dispelName = 'Curse', duration = 120, expirationTime = now + 100, auraInstanceID = 4 },
         { name = 'Rend', duration = 15, expirationTime = now + 9, auraInstanceID = 5 },
       }""")
-    leaf_of, flower_of, harm, other = ns.ScanAuras()
+    got = ns.ScanAuras()
+    assert got is not None, G.WildringChar.diag.auraError
+    leaf_of, flower_of, harm, other = got
     parts = lambda: [f for f in lua.eval("frames").values() if f.look and f.shown]
     by_look = {}
     for f in parts():
@@ -413,7 +415,7 @@ def main():
     lua.execute("buffs[1].expirationTime = now + 1500")
     ns.ScanAuras()
     half = [f for f in parts() if f.look == "leaf_curl_w"][0]
-    assert 0.5 < half.tex.rgb[2] < fresh_g, half.tex.rgb[2]
+    assert half.tex.rgb[2] < fresh_g and half.tex.rgb[1] > 0.93, list(half.tex.rgb.values())   # gold into orange
     lua.execute("buffs[1].expirationTime = now + 12")
     ns.ScanAuras()
     end = [f for f in parts() if f.look == "leaf_curl_w"][0]
@@ -450,6 +452,20 @@ def main():
     G.Wildring_Quests()
     assert not tr.shown
     print("health and power beads light up to the share left")
+
+    # the real numbers by the beads, your own frame parked, your head at the bottom inside the ring
+    # (the earlier check made UnitHealth throw to stand in for sealed values; real ones pass into text untouched)
+    lua.execute("UnitHealth = function() return health end UnitPower = function() return 80 end")
+    ns.UpdateArcs()
+    assert ns.arcs.health.value.text == "7 / 100" and ns.arcs.power.value.text == "80 / 100", \
+        (ns.arcs.health.value.text, ns.arcs.power.value.text)
+    assert same(G.PlayerFrame.parent, parked) and G.WildringHead.shown
+    assert G.WildringHead.level.text == 26
+    # a buff leaf turns through autumn: green, gold, orange, rust, dark brown
+    lc = lambda share: [round(v, 2) for v in ns.LeafColour(share)]
+    assert lc(1) == [0.55, 0.95, 0.38] and lc(0.6) == [1.0, 0.76, 0.22] and lc(0.35) == [0.93, 0.4, 0.08]
+    assert lc(0.15) == [0.62, 0.1, 0.06] and lc(0) == [0.36, 0.21, 0.09]
+    assert lc(0.8)[1] < 0.95 and lc(0.8)[0] > 0.55, "between green and gold"
 
     # the XP bar stays, faint at rest and full under the mouse; the ring's opacity slider scales the resting ring
     xp = G.MainStatusTrackingBarContainer

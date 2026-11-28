@@ -29,7 +29,8 @@ local BARS = { { "ActionButton", 12, "ACTIONBUTTON" }, { "MultiBarBottomLeftButt
                { "MultiBar7Button", 12, "MULTIACTIONBAR7BUTTON" } }
 local PARK = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
                "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "MicroMenuContainer",
-               "BagsBar" }       -- the minimap: ns.Minimap; the buff and debuff frames: ns.AuraFrames
+               "BagsBar", "PlayerFrame" }  -- the minimap: ns.Minimap; the buff and debuff frames: ns.AuraFrames
+-- (your own frame: its portrait comes back as the head at the bottom of the ring, its numbers by the beads)
 -- The XP and reputation bars stay, faint until the mouse is over them.
 local XPBARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
 local XP_REST = 0.2
@@ -148,6 +149,8 @@ for _, arc in pairs(arcs) do
         arc.hollow[i] = Tex(art, "rim", "OVERLAY")         -- a twentieth still to come back
     end
     arc.text = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")       -- the share left, when not full
+    arc.value = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")      -- the real numbers: 1450 / 1500
+    arc.value:SetPoint("TOP", arc.text, "BOTTOM", 0, -2)
 end
 ns.arcs = arcs
 
@@ -306,6 +309,7 @@ local function Proxy(i)
     b.face:SetPoint("CENTER")
     b.icon = b.face:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)     -- crop the icon art's own dark border (28 Nov: a gap inside the rim)
     if b.face.CreateMaskTexture then
         local m = b.face:CreateMaskTexture()
         m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -314,8 +318,8 @@ local function Proxy(i)
     end
     b.rim = b.face:CreateTexture(nil, "OVERLAY")
     b.rim:SetTexture(DIR .. "rim")
-    b.rim:SetPoint("TOPLEFT", -2, 2)
-    b.rim:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.rim:SetPoint("TOPLEFT", 1, -1)              -- flush on the icon's edge, no gap between
+    b.rim:SetPoint("BOTTOMRIGHT", -1, 1)
     b.glow = b.face:CreateTexture(nil, "OVERLAY", nil, 2)
     b.glow:SetTexture(DIR .. "glow")
     b.glow:SetBlendMode("ADD")
@@ -405,10 +409,11 @@ local function Layout()
             if Filled(a) then
                 local name = ActionSpell(a)
                 local n = name and uses[name] or 0
-                -- in cat and bear the side bars still hold caster spells: only the ones you cast in that form
-                if e.main or not SIDE_IF_USED[f] or n > 0 then
-                    found[#found + 1] = { e = e, name = name, uses = n, order = e.order }
-                end
+                -- in cat and bear the side bars still hold caster spells: the ones you've cast in that form rank
+                -- as usual; the rest still take a place, after everything else and faintest, so on hover you can
+                -- see all that's bound (28 Nov: hiding them left bear with no way to see what was available)
+                local faint = SIDE_IF_USED[f] and not e.main and n == 0
+                found[#found + 1] = { e = e, name = name, uses = faint and -0.5 or n, order = e.order, faint = faint }
             end
         end
         -- one place per spell: the first slot holding it (Moonwater's top rank); its other ranks go last, faintest
@@ -427,7 +432,7 @@ local function Layout()
             if not x.extra and rank < MAX then
                 rank = rank + 1
                 placed[x.e] = placed[x.e] or {}
-                local pl = { rank = rank, tier = Tier(rank), ang = ANGLES[rank], dr = 0, name = x.name,
+                local pl = { rank = rank, tier = x.faint and 4 or Tier(rank), ang = ANGLES[rank], dr = 0, name = x.name,
                              command = x.e.command }
                 placed[x.e][f] = pl
                 if x.name then main[x.name] = pl end
@@ -549,6 +554,38 @@ end)
 wisp:Hide()
 ns.wisp = wisp
 
+-- Your head: the portrait from your own frame (which is parked), round, with your level, at the bottom inside the
+-- ring (28 Nov: "keep the doll head somewhere"). Mouse over it for your tooltip.
+local head = CreateFrame("Frame", "WildringHead", UIParent)
+head:SetFrameStrata("LOW")
+head.portrait = head:CreateTexture(nil, "ARTWORK")
+head.portrait:SetAllPoints()
+if head.CreateMaskTexture then
+    local m = head:CreateMaskTexture()
+    m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    m:SetAllPoints()
+    head.portrait:AddMaskTexture(m)
+end
+head.rim = Tex(head, "rim", "OVERLAY")
+head.rim:SetAllPoints()
+head.level = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+head.level:SetPoint("CENTER", head, "BOTTOMRIGHT", -4, 4)
+if head.SetMouseMotionEnabled then head:SetMouseMotionEnabled(true) else head:EnableMouse(true) end
+head:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetUnit("player")
+    GameTooltip:Show()
+end)
+head:SetScript("OnLeave", function() GameTooltip:Hide() end)
+head:Hide()
+ns.head = head
+
+--- Draws your portrait and level into the head.
+function ns.UpdateHead()
+    if SetPortraitTexture then SetPortraitTexture(head.portrait, "player") end
+    head.level:SetText(UnitLevel("player") or "")
+end
+
 -- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line.
 local TOKENS = {
     { "map", "Map", nil, "/run ToggleWorldMap()" },
@@ -653,6 +690,10 @@ local function Place(k)
         moon:ClearAllPoints()
         moon:SetPoint("CENTER", header, "CENTER", At(k > 0.5 and 90 or 88, k))
     end
+    -- your head sits at the bottom inside the ring, under your buffs (which Blizzard's frame shows at -0.19)
+    head:SetSize(0.065 * H, 0.065 * H)
+    head:ClearAllPoints()
+    head:SetPoint("CENTER", UIParent, "CENTER", 0, (Lift() - 0.30) * H)
     -- the wisp floats just above and left of the moon
     local wx, wy = At(k > 0.5 and 90 or 88, k, -0.05)     -- just inside, below the moon: clear of the minimap
     wisp:SetSize(0.04 * H, 0.04 * H)
@@ -758,8 +799,30 @@ local function Safe(f, ...)
 end
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
 
--- A long buff's leaf, from fresh to nearly gone: bright green to dark brown (its art is grey, tinted here).
-local FRESH, SPENT = { 0.55, 0.95, 0.38 }, { 0.36, 0.21, 0.09 }
+-- A long buff's leaf turns through autumn as it runs down: fresh green, then Manabloom's autumn gold, orange and
+-- rust (its SEASON_RAMP.autumn), ending dark brown (28 Nov: Luke, "look at Manabloom autumn colours"). Stops are
+-- the share of the buff left; its art is grey, tinted here.
+local AUTUMN = {
+    { 1.00, { 0.55, 0.95, 0.38 } },     -- fresh green
+    { 0.60, { 1.00, 0.76, 0.22 } },     -- gold
+    { 0.35, { 0.93, 0.40, 0.08 } },     -- orange
+    { 0.15, { 0.62, 0.10, 0.06 } },     -- rust
+    { 0.00, { 0.36, 0.21, 0.09 } },     -- dark brown
+}
+
+--- The leaf's colour for the share of its buff left (0..1).
+local function LeafColour(share)
+    share = math.max(0, math.min(1, share))
+    for i = 1, #AUTUMN - 1 do
+        local hi, lo = AUTUMN[i], AUTUMN[i + 1]
+        if share >= lo[1] then
+            local k = (share - lo[1]) / (hi[1] - lo[1])
+            return lerp(lo[2][1], hi[2][1], k), lerp(lo[2][2], hi[2][2], k), lerp(lo[2][3], hi[2][3], k)
+        end
+    end
+    return unpack(AUTUMN[#AUTUMN][2])
+end
+ns.LeafColour = LeafColour
 
 --- Sets each buff's secure twin over its part: the buff's name to cancel, its place, shown with the part.
 -- Out of combat only; in a fight the twins stay as they were.
@@ -791,6 +854,8 @@ function ns.ScanAuras()
     if not char or char.off then return end
     local ok, a, b, c, d = pcall(ns.ReadAuras)
     if ok then return a, b, c, d end
+    char.diag = char.diag or {}
+    char.diag.auraError = ("%s at %s%s"):format(tostring(a), date("%H:%M:%S"), InCombatLockdown() and " (in combat)" or "")
 end
 
 function ns.ReadAuras()
@@ -835,10 +900,15 @@ function ns.ReadAuras()
         if look then
             f.tex:SetTexture(DIR .. look)
             if frac then
-                local k = math.max(0, math.min(1, frac))
-                f.tex:SetVertexColor(lerp(SPENT[1], FRESH[1], k), lerp(SPENT[2], FRESH[2], k), lerp(SPENT[3], FRESH[3], k))
+                f.tex:SetVertexColor(LeafColour(frac))
             else
                 f.tex:SetVertexColor(1, 1, 1)
+            end
+            -- for /wildring debug: is the grey leaf art loaded (new files need a full restart), and its share left
+            if char then
+                char.diag = char.diag or {}
+                char.diag.leaf = ("%s: art %s, share %s, at %s"):format(l[1], tostring((f.tex:GetTexture())),
+                    frac and ("%.2f"):format(frac) or "none", date("%H:%M:%S"))
             end
             f:Show()
         else
@@ -917,6 +987,22 @@ local function Diag(fn)
 end
 ns.Diag = Diag
 
+--- The real numbers under each arc's share: "1450 / 1500". The game may hand them over sealed; FontString text
+-- takes sealed numbers as they are (SetFormattedText: SecretArguments AllowedWhenTainted, Forever's API docs), so
+-- they're never touched here, only passed on.
+function ns.ArcValues(kind, hrgb, prgb)
+    for _, v in ipairs({ { arcs.health, UnitHealth, UnitHealthMax, hrgb }, { arcs.power, UnitPower, UnitPowerMax, prgb } }) do
+        local arc, cur, max, rgb = v[1], v[2], v[3], v[4]
+        local ok = pcall(function()
+            if arc == arcs.power then arc.value:SetFormattedText("%d / %d", cur("player", kind), max("player", kind))
+            else arc.value:SetFormattedText("%d / %d", cur("player"), max("player")) end
+        end)
+        if not ok then arc.value:SetText("") end
+        arc.value:SetTextColor(rgb[1], rgb[2], rgb[3])
+        arc.value:SetAlpha(Op(0.85))
+    end
+end
+
 function ns.UpdateArcs()
     if not char then return end
     Diag(ns.DrawArcs)
@@ -946,6 +1032,7 @@ function ns.DrawArcs(s)
         end
         show(arcs.health, function(c) return UnitHealthPercent("player", true, c) end, hrgb)
         show(arcs.power, function(c) return UnitPowerPercent("player", kind, false, c) end, prgb)
+        ns.ArcValues(kind, hrgb, prgb)
         return
     end
     -- a client without curves: plain numbers
@@ -965,6 +1052,7 @@ function ns.DrawArcs(s)
     end
     fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), hrgb)
     fill(arcs.power, UnitPower("player"), UnitPowerMax("player"), prgb)
+    ns.ArcValues(kind, hrgb, prgb)
 end
 
 --- Icons, usability, cooldowns: read from each Blizzard button's current action.
@@ -1081,6 +1169,8 @@ function ns.Set(on)
         art:Show()
         ns.keyf:Show()
         wisp:Show()
+        head:Show()
+        ns.UpdateHead()
         ns.XpFade(true)
         ns.Minimap()
         ns.AuraFrames(true)
@@ -1100,6 +1190,7 @@ function ns.Set(on)
         art:Hide()
         ns.keyf:Hide()
         wisp:Hide()
+        head:Hide()
         ns.XpFade(false)
         ns.Minimap()
         ns.AuraFrames(false)
@@ -1335,7 +1426,7 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISA
                      "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE",
                      "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
-                     "UI_SCALE_CHANGED", "UPDATE_BINDINGS" }) do
+                     "UI_SCALE_CHANGED", "UPDATE_BINDINGS", "UNIT_PORTRAIT_UPDATE", "PLAYER_LEVEL_UP" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local relayoutDue
@@ -1394,6 +1485,8 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     elseif e == "ACTIONBAR_SLOT_CHANGED" then
         if InCombatLockdown() then relayoutDue = true else Layout() Place(t) end
         C_Timer.After(0, ns.UpdateButtons)
+    elseif e == "UNIT_PORTRAIT_UPDATE" or e == "PLAYER_LEVEL_UP" then
+        if e == "PLAYER_LEVEL_UP" or a1 == "player" then C_Timer.After(0, ns.UpdateHead) end
     elseif e == "DISPLAY_SIZE_CHANGED" or e == "UI_SCALE_CHANGED" then
         if InCombatLockdown() then relayoutDue = true else Layout() SetupTokens() Place(t) end
     else
@@ -1445,6 +1538,8 @@ SlashCmdList.WILDRING = function(msg)
             end
         end
         print(("|cffa8d39fWildring|r stray labels: %s"):format(#stray > 0 and table.concat(stray, "; ") or "none"))
+        print(("|cffa8d39fWildring|r leaves: %s; last aura-read error: %s"):format(
+            tostring(char.diag and char.diag.leaf), tostring(char.diag and char.diag.auraError)))
     elseif msg == "minimap" then
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.minimap = not char.minimap
