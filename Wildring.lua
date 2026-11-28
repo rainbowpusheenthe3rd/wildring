@@ -283,6 +283,75 @@ local function Curves()
     return curves
 end
 
+-- Rage and energy: the lit beads glow dim until you have enough for your main spell in this form, then full
+-- (28 Nov: "the user can clearly see when the main energy component for their next maul or rake is available").
+-- The colour stays rage red or energy yellow; only the strength changes. In a fight the share is sealed, so each
+-- bead's curve carries three levels (dark, dim, full) and the game picks one; the addon never sees the number.
+local GATE_DIM = 0.35         -- a lit bead's strength while the main spell is out of reach, as a share of full
+local gateCurves, gateAt = {}, nil
+
+--- A step curve with up to three levels: 0 below `at`, `dim` from `at` to `thr`, `full` from `thr` on.
+local function Step3(at, thr, dim, full)
+    local c = C_CurveUtil.CreateCurve()
+    c:SetType(Enum.LuaCurveType.Step)
+    c:AddPoint(0, 0)
+    c:AddPoint(math.max(0, at - 0.0001), 0)
+    if at < thr then
+        c:AddPoint(at, dim)
+        c:AddPoint(math.max(at, thr - 0.0001), dim)
+    end
+    c:AddPoint(math.max(at, thr), full)
+    c:AddPoint(1, full)
+    return c
+end
+
+--- The solid beads' curves for a cost threshold (a share of the bar), cached by opacity and threshold.
+function ns.GateCurves(thr)
+    local op = math.floor(opNow * 20 + 0.5) / 20
+    local key = math.floor(thr * 100 + 0.5)
+    if gateAt ~= op then gateCurves, gateAt = {}, op end
+    if gateCurves[key] then return gateCurves[key] end
+    local full = math.min(1, 0.85 * op)
+    local list = {}
+    for i = 1, ARC_N do list[i] = Step3((i - 0.5) / ARC_N, key / 100, full * GATE_DIM, full) end
+    gateCurves[key] = list
+    return list
+end
+
+--- The power cost of your main spell in a form, as a share of the bar, or nil (caster form, mana, or unknown).
+--- The main spell is the form's most-cast spell on the ring that costs this power. Read out of a fight (the cost
+--- tables may be sealed in one) and kept per form, so a fight uses the last known cost.
+ns.gate = {}
+function ns.UpdateGate()
+    local f = ns.form
+    if (f ~= "bear" and f ~= "cat") or InCombatLockdown() then return end
+    local kind = UnitPowerType("player")
+    if kind ~= 1 and kind ~= 3 then return end
+    local best, bestRank
+    for _, b in ipairs(proxies) do
+        local pl = b.places and b.places[f]
+        if pl and not pl.extra and pl.name and (not bestRank or (pl.rank or 99) < bestRank) then
+            local costs = C_Spell and C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(pl.name)
+            for _, c in ipairs(costs or {}) do
+                local cost = c.cost or c.minCost
+                if c.type == kind and cost and not (issecretvalue and issecretvalue(cost)) and cost > 0 then best, bestRank = { name = pl.name, cost = cost }, pl.rank or 99 end
+            end
+        end
+    end
+    if not best then ns.gate[f] = nil return end
+    local max = UnitPowerMax("player", kind)
+    if not max or (issecretvalue and issecretvalue(max)) or max <= 0 then max = 100 end
+    best.share = math.min(1, best.cost / max)
+    ns.gate[f] = best
+end
+
+--- The threshold in force now: a share of the bar, or nil.
+function ns.GateShare(kind)
+    if kind ~= 1 and kind ~= 3 then return nil end
+    local g = ns.gate[ns.form]
+    return g and g.share
+end
+
 --- Tooltips for the ring's spells and living parts open in one fixed reading spot, just above your head and
 -- numbers, left of you at eye level (28 Nov: opened beside the button, they covered the hovered spell's lower
 -- ranks, which fan out inward); never on the ring or its satellites.
@@ -772,6 +841,7 @@ function ns.ApplyForm()
         end
     end
     if ns.PlaceEchoes then ns.PlaceEchoes(t) end
+    pcall(ns.UpdateGate)
 end
 
 ------------------------------------------------------------------------------------------------- the moon
@@ -1445,10 +1515,11 @@ function ns.DrawArcs(s)
     local prgb, hrgb = POWER_RGB[kind] or POWER_RGB[0], { 0.35, 0.75, 0.3 }
     if C_CurveUtil and C_CurveUtil.CreateCurve and UnitPowerPercent and UnitHealthPercent and CurveConstants then
         local cv = Curves()
-        local function show(arc, pct, rgb)
+        local function show(arc, pct, rgb, solid)
+            solid = solid or cv.solid
             for i = 1, ARC_N do
                 arc.beads[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
-                arc.beads[i]:SetAlpha(pct(cv.solid[i]))
+                arc.beads[i]:SetAlpha(pct(solid[i]))
                 arc.hollow[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
                 arc.hollow[i]:SetAlpha(pct(cv.hollow[i]))
             end
@@ -1475,18 +1546,20 @@ function ns.DrawArcs(s)
         hrgb = tint(hp, cv.health, hrgb)
         if kind == 0 then prgb = tint(pp, cv.mana, prgb) end    -- rage and energy keep their own colours
         show(arcs.health, hp, hrgb)
-        show(arcs.power, pp, prgb)
+        local thr = ns.GateShare(kind)
+        show(arcs.power, pp, prgb, thr and ns.GateCurves(thr) or nil)
         ns.ArcValues(kind, hrgb, prgb)
         return
     end
     -- a client without curves: plain numbers
-    local function fill(arc, cur, max, rgb)
+    local function fill(arc, cur, max, rgb, thr)
         local share = Safe(function() return cur / max end) or 1
         local lit = math.floor(share * ARC_N + 0.5)
+        local strength = (thr and share < thr) and GATE_DIM or 1
         -- a full bead for each twentieth you have, a hollow ring for each still to come back
         for i = 1, ARC_N do
             arc.beads[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
-            arc.beads[i]:SetAlpha(i <= lit and Op(0.85) or 0)
+            arc.beads[i]:SetAlpha(i <= lit and Op(0.85) * strength or 0)
             arc.hollow[i]:SetVertexColor(rgb[1], rgb[2], rgb[3])
             arc.hollow[i]:SetAlpha(i <= lit and 0 or Op(0.6))
         end
@@ -1499,7 +1572,7 @@ function ns.DrawArcs(s)
     if hshare then hrgb = RampAt(HEALTH_RAMP, hshare) end
     if pshare and kind == 0 then prgb = RampAt(MANA_RAMP, pshare) end
     fill(arcs.health, UnitHealth("player"), UnitHealthMax("player"), hrgb)
-    fill(arcs.power, UnitPower("player"), UnitPowerMax("player"), prgb)
+    fill(arcs.power, UnitPower("player"), UnitPowerMax("player"), prgb, ns.GateShare(kind))
     ns.ArcValues(kind, hrgb, prgb)
 end
 

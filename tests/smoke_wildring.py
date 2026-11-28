@@ -487,6 +487,33 @@ def main():
     assert not tr.shown
     print("health and power beads light up to the share left")
 
+    # rage and energy: lit beads glow dim below the main spell's cost and full once it's affordable (80% in the stub)
+    lua.execute("realPowerType, realForm = UnitPowerType, Wildring_ns_form")
+    lua.execute("UnitPowerType = function() return 1 end")
+    ns.form = "bear"
+    def lit():
+        return [x.alpha for x in ns.arcs.power.beads.values() if x.alpha > 0]
+    ns.gate.bear = lua.eval("{ name = 'Maul', cost = 90, share = 0.9 }")
+    ns.UpdateArcs()
+    dim = lit()
+    ns.gate.bear = lua.eval("{ name = 'Maul', cost = 15, share = 0.15 }")
+    ns.UpdateArcs()
+    full = lit()
+    assert len(dim) == len(full) == 16, (len(dim), len(full))
+    assert max(dim) < 0.5 * min(full), (dim[:3], full[:3])
+    ns.gate.bear = None
+    ns.UpdateArcs()
+    assert lit() == full, "no known cost: the beads as before"
+    # caster form and mana never dim
+    lua.execute("UnitPowerType = function() return 0 end")
+    ns.gate.bear = lua.eval("{ share = 0.9 }")
+    assert ns.GateShare(0) is None
+    ns.gate.bear = None
+    lua.execute("UnitPowerType = realPowerType")
+    ns.ApplyForm()
+    ns.UpdateArcs()
+    print("rage and energy beads glow dim until the main spell's cost is there, then full; mana unchanged")
+
     # the real numbers by the beads, your own frame parked, your head at the bottom inside the ring
     # (the earlier check made UnitHealth throw to stand in for sealed values; real ones pass into text untouched)
     lua.execute("UnitHealth = function() return health end UnitPower = function() return 80 end")
