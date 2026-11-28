@@ -592,7 +592,9 @@ def main():
     assert wrath_main.delegate.action == 6, wrath_main.delegate.action
     # any rank lights the spell's own button: rank 1 on key 1 lights Wrath (top rank, slot 6)
     ns.Pressed(1)
-    assert wrath_main.press.shown
+    assert wrath_main.press.shown and wrath_main.pressGlow.shown
+    # the pressed slot is a hidden lower rank: it doesn't wear the ring itself (one floated mid-screen)
+    assert not any(b.press.shown for b in btn if b.entry and b.entry.extra)
     assert not any(b.press.shown for b in btn if b.entry and b.entry.name not in (None, "Wrath"))
     lua.execute("slots[1], slots[6] = slots[6], slots[1]")
     # dropping Wrath on the button bound to 3: its top rank there; rank 1 on key 1 (already Wrath), key 2 left

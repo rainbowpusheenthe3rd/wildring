@@ -401,6 +401,15 @@ local function Proxy(i)
     b.press:SetPoint("TOPLEFT", -3, 3)
     b.press:SetPoint("BOTTOMRIGHT", 3, -3)
     b.press:Hide()
+    -- a warm glow behind the ring, flashing on each press then settling (28 Nov: the ring alone was too faint in
+    -- a fight)
+    b.pressGlow = b.cdHost:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.pressGlow:SetTexture(DIR .. "glow")
+    b.pressGlow:SetBlendMode("ADD")
+    b.pressGlow:SetVertexColor(1.0, 0.78, 0.15)
+    b.pressGlow:SetPoint("TOPLEFT", -12, 12)
+    b.pressGlow:SetPoint("BOTTOMRIGHT", 12, -12)
+    b.pressGlow:Hide()
     b.chargeCd = CreateFrame("Cooldown", nil, b.cdHost, "CooldownFrameTemplate")   -- charges, as Blizzard's buttons have
     b.chargeCd:SetAllPoints()
     if b.chargeCd.SetDrawSwipe then b.chargeCd:SetDrawSwipe(false) end
@@ -426,7 +435,8 @@ local function Proxy(i)
     b.rankText = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.rankText:SetPoint("CENTER", b.face, "TOPRIGHT", -2, -2)
     b:HookScript("OnShow", function(self) self.key:Show() self.rankText:Show() end)
-    b:HookScript("OnHide", function(self) self.key:Hide() self.rankText:Hide() end)
+    -- the overlay isn't the button's child, so it goes with it by hand (28 Nov: a yellow ring stayed mid-screen)
+    b:HookScript("OnHide", function(self) self.key:Hide() self.rankText:Hide() self.cdHost:Hide() end)
     b:Hide()
     return b
 end
@@ -1842,16 +1852,34 @@ end
 
 -- Any rank lights its spell (28 Nov: Wrath rank 1 on key 1 should light the Wrath on the ring, whose button is
 -- the top rank on key 3): the ring is lit on the spell's own button, and on the pressed slot's if it shows.
+local pressFlash
 function ns.Pressed(slot)
     local ok, name = pcall(ActionSpell, slot)
     if not ok then name = nil end
+    ns.pressAt = GetTime()
     for _, b in ipairs(proxies) do
         local d, e = b.delegate, b.entry
         local mine = d ~= nil and d.action == slot
         local spell = name ~= nil and e ~= nil and not e.extra and e.name == name
-        b.press:SetShown(mine or spell)
+        -- only a button you can see wears it (a hidden lower rank's ring floated mid-screen)
+        local seen = b:IsShown() and (b:GetAlpha() or 0) > 0.01 and b.cdHost:IsShown()
+        local on = (mine or spell) and seen
+        b.press:SetShown(on)
+        b.pressGlow:SetShown(on)
     end
+    pressFlash:Show()
 end
+
+-- The glow flashes bright on a press, then settles to a steady warm glow over a third of a second.
+pressFlash = CreateFrame("Frame")
+pressFlash:Hide()
+pressFlash:SetScript("OnUpdate", function(self)
+    local k = math.min(1, (GetTime() - (ns.pressAt or 0)) / 0.35)
+    for _, b in ipairs(proxies) do
+        if b.pressGlow:IsShown() then b.pressGlow:SetAlpha(1 - 0.5 * k) end
+    end
+    if k >= 1 then self:Hide() end
+end)
 if UseAction then hooksecurefunc("UseAction", function(slot) pcall(ns.Pressed, slot) end) end
 
 -- A proc on a Blizzard button lights its proxy.
@@ -1902,7 +1930,10 @@ SlashCmdList.WILDRING = function(msg)
         char.minimap = not char.minimap
         ns.Minimap()
     elseif msg == "relayout" then
-        if Layout() then Place(t) ns.UpdateButtons() print("|cffa8d39fWildring|r: spells placed by how often you cast them") end
+        if Layout() then
+            Place(t) ns.UpdateButtons() ns.Refresh()
+            print("|cffa8d39fWildring|r: spells placed by how often you cast them")
+        end
     elseif msg == "" then Wildring_Toggle()
     else
         print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | minimap | relayout")
