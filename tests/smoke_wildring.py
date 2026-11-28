@@ -889,6 +889,23 @@ def main():
     print("arrange: a key binds to the spell under the mouse; drag swaps; the tray and the suggested set fill only "
           "what's empty; undo takes it all back; a fight ends it")
 
+    # Travel and Aquatic Form go on the bottom-right bar (57, 58) by themselves once known: empty slots only,
+    # never twice, never in a fight
+    lua.execute("spells[783] = 'Travel Form' spells[1066] = 'Aquatic Form' slots[57], slots[58] = nil, nil")
+    real_book = ns.Book
+    lua.eval("function(ns) ns.Book = function() return { ['Travel Form'] = { top = 0, ids = { [0] = 783 } },"
+             " ['Aquatic Form'] = { top = 0, ids = { [0] = 1066 } } } end end")(ns)
+    lua.execute("combat = true")
+    assert ns.PlaceAuto() == 0 and G.slots[57] is None, "not in a fight"
+    lua.execute("combat = false")
+    assert ns.PlaceAuto() == 2 and G.slots[57] == 783 and G.slots[58] == 1066, (G.slots[57], G.slots[58])
+    assert ns.PlaceAuto() == 0, "already on a bar: not placed again"
+    lua.execute("slots[57], slots[58] = 5176, nil slots[30] = 1066")
+    assert ns.PlaceAuto() == 0 and G.slots[57] == 5176 and G.slots[58] is None, "nothing replaced; Aquatic is on a bar"
+    lua.execute("slots[57], slots[58], slots[30] = nil, nil, nil")
+    ns.Book = real_book
+    print("Travel and Aquatic Form go on the bottom-right bar once known, into empty slots only")
+
     # switching off puts everything back; switching in a fight waits
     lua.execute("combat = true")
     G.SlashCmdList.WILDRING("off")

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Travel Form and Aquatic Form go on the bottom-right bar (its 9th and 10th buttons) by themselves once you know them, so the ring shows them with their Ctrl-wheel keys; only into empty slots, and they're in the druid's suggested set too.
 - In bear and cat, the rage or energy beads glow dim until you have enough for your form's main spell (its most-cast spell that costs that power, such as Maul or Rake), then come up to full; in a fight the game works this out from the sealed bar.
 - `/wildring debug` lists this session's Lua errors from any addon (and blocked actions), most frequent first, to trace the game's "large number of errors" warning.
 - Your portrait head is a unit button: click to target yourself, right-click for your menu, and [@mouseover] macros (a mouseover Regrowth) cast on you while the mouse is over it.

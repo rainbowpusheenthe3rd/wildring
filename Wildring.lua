@@ -2078,7 +2078,7 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISA
                      "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
                      "UI_SCALE_CHANGED", "UPDATE_BINDINGS", "UNIT_PORTRAIT_UPDATE", "PLAYER_LEVEL_UP",
-                     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+                     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LEARNED_SPELL_IN_TAB" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local relayoutDue
@@ -2110,6 +2110,11 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     end
     if e == "PLAYER_ENTERING_WORLD" then
         C_Timer.After(1, function() if not char.off then ns.Set(true) end end)
+        C_Timer.After(2, function() if ns.PlaceAuto then pcall(ns.PlaceAuto) end end)  -- Travel, Aquatic once known
+        return
+    end
+    if e == "LEARNED_SPELL_IN_TAB" then
+        C_Timer.After(0.5, function() if ns.PlaceAuto then pcall(ns.PlaceAuto) end end)
         return
     end
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -2672,8 +2677,10 @@ do
                 [96] = { "Maul", "Swipe", "Demoralizing Roar", "Enrage", "Faerie Fire (Feral)", "Growl", "Bash",
                          "Feral Charge", "Challenging Roar", false, false, "Frenzied Regeneration" },
                 [60] = { { "Healing Touch", 1 }, { "Healing Touch", 2 }, "Healing Touch" },
+                -- Travel and Aquatic Form at 9 and 10 (28 Nov: "travel form on the bars ... and aquatic"); their
+                -- keys stay Moonwater's Ctrl-wheel, which the ring shows on them
                 [48] = { "Mark of the Wild", "Thorns", "Remove Curse", "Cure Poison", "Rebirth", "Innervate",
-                         "Insect Swarm", "Hurricane" },
+                         "Insect Swarm", "Hurricane", "Travel Form", "Aquatic Form" },
             },
             keys = {
                 ACTIONBUTTON = { "1", "2", "3", "4", "Q", "E", "R", "F", "C", "T", "BUTTON4", "BUTTON5" },
@@ -2691,6 +2698,38 @@ do
         for n = 1, 12 do s[#s + 1] = own + n end
         for n = 49, 72 do s[#s + 1] = n end
         return s
+    end
+
+    -- Spells that go on the bars by themselves once learned, into their suggested-set slot: { name, slot }
+    local AUTO = { DRUID = { { "Travel Form", 57 }, { "Aquatic Form", 58 } } }
+
+    --- Puts the class's AUTO spells on their slot once you know them: only into an empty slot, only when the spell
+    -- is on no bar yet, never in a fight. Returns how many it placed.
+    function ns.PlaceAuto()
+        if InCombatLockdown() then return 0 end
+        local list = AUTO[select(2, UnitClass("player"))]
+        if not list then return 0 end
+        local book, placed = ns.Book(), 0
+        for _, a in ipairs(list) do
+            local bk = book[a[1]]
+            local id = bk and (bk.ids[bk.top or 0] or select(2, next(bk.ids)))
+            local onBar = false
+            for slot = 1, 120 do
+                if Filled(slot) and ActionSpell(slot) == a[1] then onBar = true break end
+            end
+            if id and not onBar and not Filled(a[2]) then
+                ClearCursor()
+                Pick(id)
+                if GetCursorInfo() then
+                    PlaceAction(a[2])
+                    placed = placed + 1
+                    Say(("%s is on your bottom-right bar now."):format(a[1]))
+                end
+                ClearCursor()
+            end
+        end
+        if placed > 0 then ns.AfterMove() end
+        return placed
     end
 
     --- Fills empty slots from the class's suggested set and gives free keys to buttons that have none. Nothing is
