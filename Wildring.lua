@@ -89,9 +89,10 @@ local CALM = 3                -- seconds out of combat before the ring opens aga
 local GLIDE = 0.4             -- seconds to close or open
 
 -- The ring's shape, as shares of the screen's height: one ring in a fight, two crescents at rest.
--- In a fight the ring closes to RFight() (WildringChar.fightR): 0.42 by default (28 Nov: at 0.35 it came in so
--- far it felt suffocating), with a slider in the bellflower's panel.
-local R_FIGHT, R_REST, EDGE = 0.42, 0.28, 0.04
+-- In a fight the crescents only slide inward (Closing()); they keep their resting size (28 Nov: "the ring gets much
+-- bigger in combat... I do just want the slide"). A saved WildringChar.fightR from before is ignored.
+local R_REST, EDGE = 0.28, 0.04
+local R_FIGHT = R_REST
 -- The ring's height: its centre above (+) or below (-) the screen's, as a share of the height. A little below by
 -- default (28 Nov: with the minimap on, it and Homeland's wreath sat over the top of the right crescent); the
 -- bellflower's panel has a slider (WildringChar.lift).
@@ -115,7 +116,7 @@ ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
 
 local char                    -- WildringChar: on/off and how often you cast each spell, by name
 local function Lift() return (char and char.lift) or LIFT_DEFAULT end
-local function RFight() return (char and char.fightR) or R_FIGHT end
+local function RFight() return R_FIGHT end
 -- How far the crescents close in a fight: 0 stays at the edges, 1 is the full circle. Half by default (28 Nov:
 -- "move the ring in about half way; the circle is nice but too claustrophobic"); slider in the bellflower's panel.
 local CLOSING_DEFAULT = 0.5
@@ -1974,6 +1975,28 @@ function ns.Tracker(hide)
 end
 
 ----------------------------------------------------------------------------------------------- events
+--- Logs one Lua error or blocked action for this session into WildringChar.diag.errors: one row per message (its
+--- first 200 characters), with a count, the first and last time, and whether it was in a fight. Any addon's errors
+--- land here, so the game's "large number of errors" warning can be traced to its source (28 Nov). At most 30 rows.
+function ns.LogError(msg)
+    if not char then return end
+    char.diag = char.diag or {}
+    local log = char.diag.errors or {}
+    char.diag.errors = log
+    local key = tostring(msg):sub(1, 200)
+    local row = log[key]
+    local now = date("%H:%M:%S")
+    if not row then
+        local n = 0
+        for _ in pairs(log) do n = n + 1 end
+        if n >= 30 then return end
+        row = { n = 0, first = now }
+        log[key] = row
+    end
+    row.n, row.last = row.n + 1, now
+    row.fight = row.fight or (InCombatLockdown() and true) or nil
+end
+
 local calmAt
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
@@ -1981,7 +2004,8 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISA
                      "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE",
                      "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
-                     "UI_SCALE_CHANGED", "UPDATE_BINDINGS", "UNIT_PORTRAIT_UPDATE", "PLAYER_LEVEL_UP" }) do
+                     "UI_SCALE_CHANGED", "UPDATE_BINDINGS", "UNIT_PORTRAIT_UPDATE", "PLAYER_LEVEL_UP",
+                     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local relayoutDue
@@ -1993,9 +2017,24 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         char.uses = char.uses or {}
         ns.Migrate(char)
         ns.char = char
+        -- a fresh error log each session, fed by the game's error handler (passed on unchanged)
+        char.diag = char.diag or {}
+        char.diag.errors = {}
+        if not ns.errorHook and geterrorhandler and seterrorhandler then
+            ns.errorHook = true
+            local prev = geterrorhandler()
+            seterrorhandler(function(msg, ...)
+                pcall(ns.LogError, msg)
+                return prev(msg, ...)
+            end)
+        end
         return
     end
     if not char then return end
+    if e == "ADDON_ACTION_BLOCKED" or e == "ADDON_ACTION_FORBIDDEN" then
+        pcall(ns.LogError, ("%s: %s tried %s"):format(e, tostring(a1), tostring(_)))
+        return
+    end
     if e == "PLAYER_ENTERING_WORLD" then
         C_Timer.After(1, function() if not char.off then ns.Set(true) end end)
         return
@@ -2866,6 +2905,15 @@ SlashCmdList.WILDRING = function(msg)
         print(("|cffa8d39fWildring|r stray labels: %s"):format(#stray > 0 and table.concat(stray, "; ") or "none"))
         print(("|cffa8d39fWildring|r leaves: %s; last aura-read error: %s"):format(
             tostring(char.diag and char.diag.leaf), tostring(char.diag and char.diag.auraError)))
+        -- this session's errors from any addon, most frequent first
+        local rows = {}
+        for k, row in pairs(char.diag and char.diag.errors or {}) do rows[#rows + 1] = { k = k, r = row } end
+        table.sort(rows, function(x, y) return x.r.n > y.r.n end)
+        print(("|cffa8d39fWildring|r errors this session: %d kinds"):format(#rows))
+        for i = 1, math.min(5, #rows) do
+            local r = rows[i].r
+            print(("  %dx %s-%s%s: %s"):format(r.n, r.first, r.last, r.fight and " (fight)" or "", rows[i].k))
+        end
     elseif msg == "minimap" then
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.minimap = not char.minimap

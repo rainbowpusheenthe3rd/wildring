@@ -502,11 +502,11 @@ def main():
     low, high = ra(ns.MANA_RAMP, 0.1), ra(ns.MANA_RAMP, 0.9)
     assert low[2] > low[0] and high[2] > high[0] and sum(high) > sum(low), "mana stays blue, brighter when full"
     # the ring in a fight: 42% of the height by default, and its slider
-    assert abs(ns.RFight() - 0.42) < 1e-9 and abs(ns.Closing() - 0.5) < 1e-9
+    assert abs(ns.RFight() - 0.28) < 1e-9 and abs(ns.Closing() - 0.5) < 1e-9
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = false")
     G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 1)              # all the way: the circle
-    assert abs(ns.Closing() - 1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.42 - 0.06) * 1080) < 1e-6
+    assert abs(ns.Closing() - 1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.28 - 0.06) * 1080) < 1e-6
     G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 0.5)
     G.SlashCmdList.WILDRING("options")
     # a buff leaf turns through autumn: green, gold, orange, rust, dark brown
@@ -879,6 +879,22 @@ def main():
     G.SlashCmdList.WILDRING("")
     assert G.WildringHeader.shown and same(G.MainActionBar.parent, parked)
     print("off waits for the fight to end and puts every frame back; on parks them again")
+
+    # the session error log: any addon's errors by message with counts, blocked actions too, most frequent first
+    for _ in range(3):
+        ns.LogError("Interface/AddOns/Firefly/Firefly.lua:400: attempt to perform arithmetic on a secret value")
+    ns.LogError("TargetFrame.lua:12: GetAuraSlots(): secret")
+    fire(E, "ADDON_ACTION_BLOCKED", "Wildring", "WildringHead:SetPoint()")
+    log = G.WildringChar.diag.errors
+    rows = {k: v.n for k, v in log.items()}
+    assert rows["Interface/AddOns/Firefly/Firefly.lua:400: attempt to perform arithmetic on a secret value"] == 3, rows
+    assert any("ADDON_ACTION_BLOCKED: Wildring tried WildringHead:SetPoint()" == k for k in rows), rows
+    before = len(G.printed)
+    G.SlashCmdList.WILDRING("debug")
+    out = [G.printed[i] for i in range(before + 1, len(G.printed) + 1)]
+    i = [n for n, line in enumerate(out) if "errors this session: 3 kinds" in line]
+    assert i and "3x" in out[i[0] + 1] and "Firefly.lua:400" in out[i[0] + 1], out
+    print("the session error log counts each error by message, blocked actions too, and /wildring debug lists them")
 
 
 if __name__ == "__main__":

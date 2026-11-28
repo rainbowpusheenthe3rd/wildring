@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `/wildring debug` lists this session's Lua errors from any addon (and blocked actions), most frequent first, to trace the game's "large number of errors" warning.
 - Your portrait head is a unit button: click to target yourself, right-click for your menu, and [@mouseover] macros (a mouseover Regrowth) cast on you while the mouse is over it.
 - Ranks you can read: each button shows its rank number, and a spell's lower ranks sit as small satellites just outside it (same keys) instead of at the ring's end.
 - A bellflower hangs off the branch beside the moon on a short curved stem, its bell glowing a soft blue-green with a slow pulse; it opens the panel (opacity, minimap), as the moon's right-click still does. It replaces the floating fae-light wisp.
@@ -14,6 +15,7 @@
 - The ring's opacity, one slider out of combat and one in combat (right-click the moon, the bellflower, or /wildring options): each 10% to 100%, where 100% is the moused-over look all the time and 50% (the default) is Wildring's own look for that state. Moving a slider shows that state's look for two seconds, so you can set the combat look out of a fight. The mouse still brings the ring to full. Per character; a saved single opacity carries over to both sliders, so nothing changes until you move one.
 
 ### Fixed
+- In a fight the crescents only slide inward; they no longer grow to a wider ring.
 - The game menu token works: Blizzard's game menu button only acts when the mouse is over it, and Wildring parks it, so the token now opens and closes the menu itself.
 - Opacity above Wildring's own look blends toward full, so 100% on either slider is the moused-over look all the time (before, each part was capped on its own and only the mouse made the ring vivid).
 - "Ring in a fight", which set how far the ring closes, read as a combat opacity: it is now "How far it closes in combat".
