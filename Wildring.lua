@@ -258,6 +258,19 @@ local function Curves()
     return curves
 end
 
+--- Tooltips for the ring's spells and living parts open in one fixed reading spot, just above your head and
+-- numbers, left of you at eye level (28 Nov: opened beside the button, they covered the hovered spell's lower
+-- ranks, which fan out inward); never on the ring or its satellites.
+function ns.TooltipAt(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    if ns.head and ns.head:IsShown() then
+        GameTooltip:SetPoint("BOTTOMLEFT", ns.head, "TOPLEFT", 0, 10)
+    else
+        GameTooltip:SetPoint("BOTTOM", UIParent, "CENTER", -0.2 * UIParent:GetHeight(), 0.08 * UIParent:GetHeight())
+    end
+end
+
 --- A living part under the mouse: its halo brightens and it grows a third; back again when the mouse leaves.
 function ns.PartHover(f, on)
     if on and not f.aura then return end
@@ -289,7 +302,7 @@ local function Part(parent)
     f:SetScript("OnEnter", function(self)
         if not self.aura then return end
         ns.Hover()
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        ns.TooltipAt(self)
         local id, filter = self.aura.auraInstanceID, self.harmful and "HARMFUL" or "HELPFUL"
         local fn = self.harmful and GameTooltip.SetUnitDebuffByAuraInstanceID or GameTooltip.SetUnitBuffByAuraInstanceID
         if fn and id then fn(GameTooltip, "player", id, filter)
@@ -496,7 +509,7 @@ local function Proxy(i)
         ns.Refresh()
         local d = self.delegate
         if d and d.action then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            ns.TooltipAt(self)
             GameTooltip:SetAction(d.action)
             GameTooltip:Show()
         end
