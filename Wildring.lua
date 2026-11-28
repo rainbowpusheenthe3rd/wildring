@@ -418,6 +418,7 @@ local function Proxy(i)
         end
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+    b:SetScript("OnReceiveDrag", function(self) ns.Drop(self) end)     -- drop a spell on the ring
     -- the key that presses it, just under its face; on a plain frame so it stays readable when the button is faint
     b.key = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.key:SetPoint("TOP", b.face, "BOTTOM", 0, -2)
@@ -497,11 +498,16 @@ local function Layout()
                 found[#found + 1] = { e = e, name = name, uses = faint and -0.5 or n, order = e.order, faint = faint }
             end
         end
-        -- one place per spell: the first slot holding it (Moonwater's top rank); its other ranks go last, faintest
-        local seen = {}
+        -- one place per spell: the slot with its highest rank (28 Nov: Luke keeps rank 1 and 2 on 1 and 2 and the
+        -- top rank on 3, so the first slot was the lowest rank); its other ranks become satellites
+        local best = {}
         for _, x in ipairs(found) do
-            if x.name and seen[x.name] then x.uses, x.extra = -1, true
-            elseif x.name then seen[x.name] = true end
+            x.rankNum = tonumber(ns.RankOf(x.e.slots[f]) or "") or 0
+            local b = x.name and best[x.name]
+            if x.name and (not b or x.rankNum > b.rankNum) then best[x.name] = x end
+        end
+        for _, x in ipairs(found) do
+            if x.name and best[x.name] ~= x then x.uses, x.extra = -1, true end
         end
         table.sort(found, function(a, b)
             if a.uses ~= b.uses then return a.uses > b.uses end
@@ -972,7 +978,10 @@ function ns.SyncCancels()
                     local w = f:GetWidth()
                     c:SetSize(w, w)
                     c:ClearAllPoints()
-                    c:SetPoint("CENTER", UIParent, "CENTER", f.x or 0, f.y or 0)
+                    local cx, cy = f:GetCenter()
+                    local px, py = UIParent:GetCenter()
+                    if cx and px then c:SetPoint("CENTER", UIParent, "CENTER", cx - px, cy - py)
+                    else c:SetPoint("CENTER", UIParent, "CENTER", f.x or 0, f.y or 0) end
                     c:Show()
                 else
                     c:Hide()
@@ -1019,6 +1028,22 @@ function ns.ReadAuras()
         local f = Pool(leaves, i, living, true)
         local a = leafOf[l[1]]
         f.ang, f.aura, f.index, f.harmful = l[3], a, a and a._index, false
+        -- the leaf grows from the button that casts its buff, so you know whose it is (28 Nov: they had no
+        -- identity and Thorns' sat on the icons); if that spell isn't on the ring, it wears the buff's icon
+        f.home = ns.ButtonFor(l[1], l.alt)
+        if not f.badge then
+            f.badge = f:CreateTexture(nil, "OVERLAY")
+            f.badge:SetPoint("CENTER")
+            if f.CreateMaskTexture then
+                local m = f:CreateMaskTexture()
+                m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                m:SetAllPoints(f.badge)
+                f.badge:AddMaskTexture(m)
+            end
+        end
+        local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(l[2])
+        f.badge:SetTexture(icon)
+        f.badge:SetShown(f.home == nil and icon ~= nil)
         local look, frac
         if a then
             local left = Safe(function() return a.expirationTime - now end)
@@ -1095,7 +1120,18 @@ function ns.PlaceLiving(k)
         f.x, f.y = At(f.ang, k, dr)
         f:SetPoint("CENTER", UIParent, "CENTER", f.x, f.y)
     end
-    for _, f in ipairs(leaves) do if f.ang then put(f, f.look == "bud_scar" and 0.022 or 0.04, 0.025) end end
+    for _, f in ipairs(leaves) do
+        if f.home and f.home.face then
+            -- on its spell's button, at the top-left corner (the rank number has the top-right)
+            local s = (f.look == "bud_scar" and 0.02 or 0.03) * H
+            f:SetSize(s, s)
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", f.home.face, "TOPLEFT", 2, -2)
+        elseif f.ang then
+            put(f, f.look == "bud_scar" and 0.022 or 0.04, 0.07)            -- outside the branch, clear of the icons
+            f.badge:SetSize(0.018 * H, 0.018 * H)
+        end
+    end
     for _, f in ipairs(flowers) do if f.ang then put(f, 0.042, 0.075) end end
     for _, f in ipairs(thorns) do if f.ang then put(f, 0.045, -0.04) end end
     for _, f in ipairs(extras) do if f.ang then put(f, 0.03, -0.08) end end
@@ -1703,10 +1739,117 @@ C_Timer.NewTicker(1, function() if char and not char.off then ns.ScanAuras() end
 
 -- The spell you last used wears a yellow ring (28 Nov: "the last pressed keybind should highlight the relevant
 -- icon in a yellow circle"). Every key press and click on an action ends in UseAction, so it's watched there.
-function ns.Pressed(slot)
+-- The spellbook as name -> { top = highest rank, ids = { [rank or 0] = spellID } } (as Moonwater reads it: the
+-- current and the older spellbook API).
+function ns.Book()
+    local book = {}
+    local function add(name, sub, id)
+        if not name then return end
+        local r = sub and tonumber(sub:match("Rank (%d+)"))
+        local b = book[name] or { ids = {} }
+        book[name] = b
+        b.ids[r or 0] = id
+        if r and (not b.top or r > b.top) then b.top = r end
+    end
+    pcall(function()
+        if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines then
+            for i = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+                local line = C_SpellBook.GetSpellBookSkillLineInfo(i)
+                for j = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
+                    local it = C_SpellBook.GetSpellBookItemInfo(j, Enum.SpellBookSpellBank.Player)
+                    if it then add(it.name, it.subName, it.spellID or it.actionID) end
+                end
+            end
+        elseif GetNumSpellTabs then
+            local bk = BOOKTYPE_SPELL or "spell"
+            for i = 1, GetNumSpellTabs() do
+                local _, _, offset, n = GetSpellTabInfo(i)
+                for j = offset + 1, offset + n do
+                    local name, sub = GetSpellBookItemName(j, bk)
+                    local _, id = GetSpellBookItemInfo(j, bk)
+                    add(name, sub, id)
+                end
+            end
+        end
+    end)
+    return book
+end
+
+--- The action slot a key presses (through its binding to one of the bars' buttons), or nil.
+function ns.SlotForKey(key)
+    local command = GetBindingAction and GetBindingAction(key)
+    if not command or command == "" then return nil end
+    for _, bar in ipairs(BARS) do
+        local n = command:match("^" .. bar[3] .. "(%d+)$")
+        if n then
+            local d = _G[bar[1] .. n]
+            return d and d.action
+        end
+    end
+end
+
+--- Dropping something on the ring (out of combat). A spell goes in at its top rank; if it has three ranks or
+-- more and you dropped it on a key ending in 3 or higher, ranks 1 and 2 go on the two keys before it with the
+-- same modifiers (Wrath on 3: ranks 1 and 2 on 1 and 2; Healing Touch on Shift-3: Shift-1 and Shift-2; 28 Nov,
+-- Luke's layout), but only into slots that are empty or already hold that spell. Anything else just goes in.
+function ns.Drop(b)
+    if InCombatLockdown() or not b.delegate or not GetCursorInfo() then return end
+    local slot = b.delegate.action
+    local info = { GetCursorInfo() }
+    local name, id
+    if info[1] == "spell" then
+        for _, i in ipairs({ 4, 3, 2 }) do
+            local v = info[i]
+            if type(v) == "number" and SpellName(v) then id, name = v, SpellName(v) break end
+        end
+    end
+    if not name then
+        PlaceAction(slot)
+        ClearCursor()
+    else
+        ClearCursor()
+        local book = ns.Book()[name]
+        local function put(s, sid)
+            if C_Spell and C_Spell.PickupSpell then C_Spell.PickupSpell(sid) else PickupSpell(sid) end
+            if GetCursorInfo() then PlaceAction(s) end
+            ClearCursor()
+        end
+        put(slot, book and book.ids[book.top or 0] or id)
+        if book and book.top and book.top >= 3 and book.ids[1] and book.ids[2] then
+            local pre, n = (GetBindingKey(b.command) or ""):match("^(.-)(%d)$")
+            n = tonumber(n)
+            if n and n >= 3 then
+                for r, kn in ipairs({ n - 2, n - 1 }) do
+                    local s2 = ns.SlotForKey(pre .. kn)
+                    if s2 and (not Filled(s2) or ActionSpell(s2) == name) then put(s2, book.ids[r]) end
+                end
+            end
+        end
+    end
+    C_Timer.After(0, function()
+        if InCombatLockdown() then return end
+        Layout() Place(t) ns.UpdateButtons() ns.Refresh()
+    end)
+end
+
+--- The ring's button for a spell (its main one, not a lower rank), by name; nil if it isn't on the ring.
+function ns.ButtonFor(name, alt)
     for _, b in ipairs(proxies) do
-        local d = b.delegate
-        b.press:SetShown(d ~= nil and d.action == slot)
+        local e = b.entry
+        if e and not e.extra and (e.name == name or (alt and e.name == alt)) then return b end
+    end
+end
+
+-- Any rank lights its spell (28 Nov: Wrath rank 1 on key 1 should light the Wrath on the ring, whose button is
+-- the top rank on key 3): the ring is lit on the spell's own button, and on the pressed slot's if it shows.
+function ns.Pressed(slot)
+    local ok, name = pcall(ActionSpell, slot)
+    if not ok then name = nil end
+    for _, b in ipairs(proxies) do
+        local d, e = b.delegate, b.entry
+        local mine = d ~= nil and d.action == slot
+        local spell = name ~= nil and e ~= nil and not e.extra and e.name == name
+        b.press:SetShown(mine or spell)
     end
 end
 if UseAction then hooksecurefunc("UseAction", function(slot) pcall(ns.Pressed, slot) end) end

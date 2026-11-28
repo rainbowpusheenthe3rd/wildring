@@ -584,6 +584,40 @@ def main():
     assert G.WildringTokens.shown
     print("the XP bar fades and comes up under the mouse; the opacity slider scales the ring; right-click is the panel")
 
+    # the top rank is the spell's button, wherever it sits (Luke: ranks 1 and 2 on 1 and 2, the top rank on 3)
+    lua.execute("combat = false slots[1], slots[6] = slots[6], slots[1]")       # rank 1 now on key 1, rank 3 on 6
+    G.SlashCmdList.WILDRING("relayout")
+    btn = [G["WildringButton" + str(i)] for i in range(1, 12) if G["WildringButton" + str(i)]]
+    wrath_main = [b for b in btn if b.entry and b.entry.name == "Wrath" and not b.entry.extra][0]
+    assert wrath_main.delegate.action == 6, wrath_main.delegate.action
+    # any rank lights the spell's own button: rank 1 on key 1 lights Wrath (top rank, slot 6)
+    ns.Pressed(1)
+    assert wrath_main.press.shown
+    assert not any(b.press.shown for b in btn if b.entry and b.entry.name not in (None, "Wrath"))
+    lua.execute("slots[1], slots[6] = slots[6], slots[1]")
+    # dropping Wrath on the button bound to 3: its top rank there; rank 1 on key 1 (already Wrath), key 2 left
+    # alone (Moonfire's there)
+    lua.execute("""
+      binds.ACTIONBUTTON3 = "3"
+      function GetBindingAction(k) for c, v in pairs(binds) do if v == k then return c end end return "" end
+      cursor = nil
+      function GetCursorInfo() if cursor then return "spell", 0, "spell", cursor end end
+      function PickupSpell(id) cursor = id end
+      function PlaceAction(s) slots[s] = cursor end
+      function ClearCursor() cursor = nil end
+    """)
+    lua.eval("function(ns) ns.Book = function() return { Wrath = { top = 3, ids = { [1] = 5178, [2] = 5177, [3] = 5176 } } } end end")(ns)
+    G.SlashCmdList.WILDRING("relayout")
+    btn = [G["WildringButton" + str(i)] for i in range(1, 12) if G["WildringButton" + str(i)]]
+    on3 = [b for b in btn if same(b.delegate, G.ActionButton3)][0]
+    lua.execute("cursor = 5177")                                             # rank 2 picked up from the spellbook
+    ns.Drop(on3)
+    assert G.slots[3] == 5176 and G.slots[1] == 5178 and G.slots[2] == 8921, (G.slots[3], G.slots[1], G.slots[2])
+    lua.execute("slots[3], slots[1] = 2912, 5176 binds.ACTIONBUTTON3 = nil")
+    lua.execute("advance(0)")
+    G.SlashCmdList.WILDRING("relayout")
+    print("ranks: the top rank is the button; any rank lights it; a dropped spell brings ranks 1 and 2 along")
+
     # switching off puts everything back; switching in a fight waits
     lua.execute("combat = true")
     G.SlashCmdList.WILDRING("off")
