@@ -674,6 +674,12 @@ function ns.Form()
 end
 
 --- Casts of each spell in this form (the old single count is the caster's, from before forms were counted).
+-- Spells for out of a fight: their casts don't count and they rank last, faint, so a fishing trip can't push Fishing
+-- to eye level (28 Nov: "maybe not have fishing on the main caster bar ffs").
+local OUT_OF_FIGHT = { ["Fishing"] = true, ["Find Herbs"] = true, ["Find Minerals"] = true, ["Hearthstone"] = true,
+                  ["Cooking"] = true, ["First Aid"] = true }
+ns.OUT_OF_FIGHT = OUT_OF_FIGHT
+
 local function FormUses(form)
     char.formUses = char.formUses or {}
     if not char.formUses.caster then char.formUses.caster = char.uses end
@@ -719,7 +725,7 @@ local function Layout()
                 -- in cat and bear the side bars still hold caster spells: the ones you've cast in that form rank
                 -- as usual; the rest still take a place, after everything else and faintest, so on hover you can
                 -- see all that's bound (28 Nov: hiding them left bear with no way to see what was available)
-                local faint = SIDE_IF_USED[f] and not e.main and n == 0
+                local faint = (SIDE_IF_USED[f] and not e.main and n == 0) or (name and OUT_OF_FIGHT[name]) or false
                 found[#found + 1] = { e = e, name = name, uses = faint and -0.5 or n, order = e.order, faint = faint }
             end
         end
@@ -2120,7 +2126,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then
             local name = SpellName(a3)
-            if name then
+            if name and not OUT_OF_FIGHT[name] then
                 char.uses[name] = (char.uses[name] or 0) + 1
                 local fu = FormUses(ns.Form())
                 if fu ~= char.uses then fu[name] = (fu[name] or 0) + 1 end
@@ -2728,8 +2734,28 @@ do
                 ClearCursor()
             end
         end
-        if placed > 0 then ns.AfterMove() end
-        return placed
+        -- Fishing off the main caster bar (slots 1-12) onto the first empty bottom-left slot (61-72), then 49-60
+        local moved = 0
+        for slot = 1, 12 do
+            if Filled(slot) and ActionSpell(slot) == "Fishing" then
+                for _, dest in ipairs({ 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 49, 50, 51, 52, 53, 54, 55, 56, 57,
+                                        58, 59, 60 }) do
+                    if not Filled(dest) then
+                        ClearCursor()
+                        PickupAction(slot)
+                        if GetCursorInfo() then
+                            PlaceAction(dest)
+                            moved = moved + 1
+                            Say("Fishing is off your main bar, on the bottom-left bar now; Kingfisher's key and a double right-click cast it.")
+                        end
+                        ClearCursor()
+                        break
+                    end
+                end
+            end
+        end
+        if placed + moved > 0 then ns.AfterMove() end
+        return placed + moved
     end
 
     --- Fills empty slots from the class's suggested set and gives free keys to buttons that have none. Nothing is

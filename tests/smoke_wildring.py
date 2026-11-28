@@ -903,8 +903,16 @@ def main():
     lua.execute("slots[57], slots[58] = 5176, nil slots[30] = 1066")
     assert ns.PlaceAuto() == 0 and G.slots[57] == 5176 and G.slots[58] is None, "nothing replaced; Aquatic is on a bar"
     lua.execute("slots[57], slots[58], slots[30] = nil, nil, nil")
+    # Fishing leaves the main caster bar for the first empty bottom-left slot; its casts never count
+    lua.execute("spells[7620] = 'Fishing' slots[9] = 7620 slots[61] = nil")
+    ns.PlaceAuto()
+    assert G.slots[9] is None and G.slots[61] == 7620, (G.slots[9], G.slots[61])
+    before = G.WildringChar.uses["Fishing"]
+    fire(E, "UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 7620)
+    assert G.WildringChar.uses["Fishing"] == before, "a Fishing cast doesn't count"
+    lua.execute("slots[61] = nil slots[57], slots[58] = nil, nil")
     ns.Book = real_book
-    print("Travel and Aquatic Form go on the bottom-right bar once known, into empty slots only")
+    print("Travel and Aquatic Form go on the bottom-right bar once known, into empty slots only; Fishing leaves the main bar and never counts")
 
     # switching off puts everything back; switching in a fight waits
     lua.execute("combat = true")
