@@ -82,7 +82,8 @@ In the wisp's panel: **Set up my keys**. Out of combat only. Five steps:
    of spells you click rather than press. No "cost" (slowing the mouse route): it would feel like punishment.
 
 Moonwater already does steps 1, 2 and 4 for one druid. The helper is Moonwater made general, with Moonwater's druid
-layout as the druid preset. Whether Moonwater then retires is Luke's call (section 8).
+layout as the druid preset. Moonwater retires once the helper does everything it does (Luke, 28 Nov), including the
+form keys on the Alt and Ctrl wheel.
 
 ## 5. Themes for every class
 
@@ -111,18 +112,18 @@ Each class gets: its ring's material, its resource beads, what pages its bar (an
 The role split (damage on the left, defence, control and speed on the right) works for every class with an inner
 ring: warrior stances, rogue stealth.
 
-## 6. Rule of Cool (for Luke to keep or cut)
+## 6. Rule of Cool (Luke's verdicts, 28 Nov)
+
+Kept:
 
 1. **The moon follows the real moon:** its phase on the token matches the calendar's lunar phase.
-2. **The ring breathes with Shan'do:** when she offers a breath, the branch swells and settles with the wind's
-   rhythm, the out-breath longer.
-3. **One season:** the leaves take Manabloom's and Homeland's season; frost on the branch in winter (with the
+2. **One season:** the leaves take Manabloom's and Homeland's season; frost on the branch in winter (with the
    shared off switch).
-4. **Grown, not placed:** each level grows one new leaf on the branch, so a level-60 ring is visibly fuller than a
-   level-10 one.
-5. **A new rank sprouts:** learning a rank puts a small green sprout on that spell's button until you first cast it.
-6. **The Dream dims the ring:** during Shan'do's meditations the ring sinks to a whisper and fireflies drift by it.
-7. **Inns close the crescents a little,** as if the branch is resting too.
+3. **A new rank sprouts:** learning a rank puts a small green sprout on that spell's button until you first cast it.
+4. **The Dream dims the ring:** during Shan'do's meditations the ring sinks to a whisper and fireflies drift by it.
+5. **Inns close the crescents a little,** as if the branch is resting too.
+
+Cut: the ring breathing with Shan'do's breaths; a new leaf per level.
 
 None of these punish: no wilting, no praise for fights (both rejected on 27 Nov).
 
@@ -132,8 +133,8 @@ None of these punish: no wilting, no praise for fights (both rejected on 27 Nov)
 |---|---|
 | 0.1 | Play-test fixes: confirm cooldowns in combat (duration objects), caster echoes, the doll, the stray labels |
 | 0.2 | Setup mode: expand-all, pin a spell's ranks open, drag spells to fixed places (per form) |
-| 0.3 | Setup helper: read, propose, preview, apply with backup, coach |
-| 0.4 | Class framework: class data files; the druid moves into one |
+| 0.3 | Setup helper: read, propose, preview, apply with backup, coach; it takes over Moonwater's form keys, then Moonwater retires |
+| 0.4 | Class framework: class data files; the druid moves into one; the kept Rule of Cool ideas |
 | 0.5 | Mage, the next character on Luke's plan (Frost) |
 | 0.6 | The remaining seven classes, each with a play-test |
 | 1.0 | Public release: README, screenshots, CurseForge (by hand) |
@@ -146,9 +147,14 @@ None of these punish: no wilting, no praise for fights (both rejected on 27 Nov)
 no spell ranks (the medals and rank keys switch off), eight action bars and Edit Mode, more sealed values in combat,
 and Dragonriding's bar.
 
-## 8. Open questions for Luke
+## 8. Decisions (Luke, 28 Nov)
 
-- Does Moonwater retire into the setup helper, or stay as Chalice's personal layout?
-- Tiger's Fury on damage or with speed? (Damage for now.)
-- Which Rule of Cool ideas stay?
-- Mage next, or another class first?
+| Question | Decision |
+|---|---|
+| Moonwater's future | Retires once the setup helper is done |
+| Tiger's Fury | Damage side |
+| Rule of Cool | Five kept, two cut (section 6) |
+| Next class | Mage |
+
+- **Question:** what was open in this document's first draft.
+- **Decision:** Luke's answer on 2026-11-28.
