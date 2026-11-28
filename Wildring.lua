@@ -1008,13 +1008,14 @@ function ns.Labels(b, keyAlpha, rankAlpha)
     local on = b:IsShown() and (b:GetAlpha() or 0) > 0.01
     b.cdHost:SetShown(on)                                -- the swipe and yellow ring go with the button
     b.cdHost:SetAlpha(b:GetAlpha() or 0)
-    -- a visible button's key always reads: at least 75%, whatever the button's own faintness
-    if on and keyAlpha > 0.01 then keyAlpha = math.max(keyAlpha, 0.75) end
+    -- a visible button's key always reads: at least 90%, on a solid plate, whatever the button's own faintness and
+    -- in every form (28 Nov: in bear the plates came out washed out)
+    if on and keyAlpha > 0.01 then keyAlpha = math.max(keyAlpha, 0.9) end
     local hasKey = (b.key:GetText() or "") ~= ""
     b.key:SetAlpha(keyAlpha)
     b.key:SetShown(on and keyAlpha > 0.01)
     for _, x in ipairs({ b.plate, b.plateRim }) do
-        x:SetAlpha(keyAlpha * 0.9)
+        x:SetAlpha(keyAlpha > 0.01 and 1 or 0)
         x:SetShown(on and keyAlpha > 0.01 and hasKey)
         x:SetSize(0.026 * H, 0.026 * H)
     end
@@ -2050,8 +2051,21 @@ local function Echo()
     f.rim:SetAllPoints()
     f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
     f.cd:SetAllPoints()
-    f.key = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.key:SetPoint("CENTER", f, "BOTTOM", 0, 1)
+    -- the same key plate as the ring's buttons: black disc, silver rim, white key, on top of the faint echo at full
+    -- strength (its own frame, so the echo's faintness doesn't reach it)
+    f.keyf = CreateFrame("Frame", nil, f)
+    f.keyf:SetAllPoints()
+    f.keyf:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
+    f.keyf:SetIgnoreParentAlpha(true)
+    f.plate = f.keyf:CreateTexture(nil, "ARTWORK")
+    f.plate:SetTexture(DIR .. "dot")
+    f.plate:SetVertexColor(0.05, 0.05, 0.11)
+    f.plate:SetPoint("CENTER", f, "BOTTOM", 0, 1)
+    f.plateRim = f.keyf:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.plateRim:SetTexture(DIR .. "rim")
+    f.plateRim:SetAllPoints(f.plate)
+    f.key = f.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.key:SetPoint("CENTER", f.plate, "CENTER", 0, 0)
     f.key:SetShadowColor(0, 0, 0, 1)
     f.key:SetShadowOffset(1, -1)
     if f.SetMouseMotionEnabled then f:SetMouseMotionEnabled(true) else f:EnableMouse(true) end
@@ -2085,6 +2099,10 @@ function ns.PlaceEchoes(k)
         if f.slot and on then
             local s = SIZE[f.tier or 4] * H
             f:SetSize(s, s)
+            f.plate:SetSize(0.026 * H, 0.026 * H)
+            local hasKey = (f.key:GetText() or "") ~= ""
+            f.plate:SetShown(hasKey)
+            f.plateRim:SetShown(hasKey)
             f:ClearAllPoints()
             f:SetPoint("CENTER", UIParent, "CENTER", At(f.ang, k, 0))
             f:SetAlpha(hovering and 1 or Op(0.4))
