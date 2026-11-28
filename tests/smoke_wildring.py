@@ -688,6 +688,99 @@ def main():
     lua.execute("slots[64], slots[65], binds.MULTIACTIONBAR1BUTTON5 = nil, nil, nil")
     print("keys follow the top rank; caster spells echo in bear and cat")
 
+    # arrange mode: hover a spell and press a key; drag to swap; the tray; the suggested set; undo; a fight ends it
+    lua.execute("""
+      combat = false shift = false
+      function SetBinding(k, c) for cmd, v in pairs(binds) do if v == k then binds[cmd] = nil end end if c then binds[c] = k end end
+      saves = 0 function SaveBindings(w) saves = saves + 1 savedTo = w end
+      function GetBindingAction(k) for c, v in pairs(binds) do if v == k then return c end end return "" end
+      function UnitClass() return "Druid", "DRUID" end
+      spells[16914] = "Hurricane"
+    """)
+    lua.eval("function(ns) ns.Book = function() return { Wrath = { top = 3, ids = { [1] = 5178, [2] = 5177, [3] = 5176 } },"
+             " Hurricane = { top = 1, ids = { [1] = 16914 } } } end end")(ns)
+    G.SlashCmdList.WILDRING("relayout")
+    G.SlashCmdList.WILDRING("keys")
+    catcher = G.WildringKeyCatcher
+    assert G.WildringTray.shown and catcher.shown and ns.arranging
+    ring = [b for b in lua.eval("frames").values() if b.entry]
+    assert all(b.attrs["type"] is None for b in lua.eval("frames").values() if b.places is not None), "clicks cast nothing"
+    assert all(abs(b.alpha - 1) < 1e-6 for b in ring), "every spell, lower ranks too, at full strength"
+    mf = [b for b in ring if b.entry.name == "Moonfire" and not b.entry.extra][0]
+    wr = [b for b in ring if b.entry.name == "Wrath" and not b.entry.extra][0]
+    assert mf.command == "ACTIONBUTTON2" and G.binds.ACTIONBUTTON2 == "SHIFT-2"
+    key = lambda k: catcher.scripts.OnKeyDown(catcher, k)
+    key("W")                                                  # not over a spell: nothing binds
+    assert G.binds.ACTIONBUTTON2 == "SHIFT-2"
+    ns.arrangeHover = mf
+    key("LSHIFT")                                             # a modifier alone binds nothing
+    key("Q")
+    assert G.binds.ACTIONBUTTON2 == "Q" and G.savedTo == 2, (G.binds.ACTIONBUTTON2, G.savedTo)
+    key("1")                                                  # 1 was Wrath's: Moonfire takes it, Wrath has none
+    assert G.binds.ACTIONBUTTON2 == "1" and G.binds.ACTIONBUTTON1 is None
+    last = G.printed[len(G.printed)]
+    assert "1 now casts Moonfire" in last and "Wrath, which now has no key" in last, last
+    lua.execute("shift = true")
+    key("E")
+    assert G.binds.ACTIONBUTTON2 == "SHIFT-E"
+    lua.execute("shift = false")
+    ns.UndoLast()
+    assert G.binds.ACTIONBUTTON2 == "1"
+    ns.UndoLast()
+    assert G.binds.ACTIONBUTTON2 == "Q" and G.binds.ACTIONBUTTON1 == "1", (G.binds.ACTIONBUTTON2, G.binds.ACTIONBUTTON1)
+    ns.UndoLast()
+    assert G.binds.ACTIONBUTTON2 == "SHIFT-2" and G.GetBindingAction("Q") == ""
+    key("DELETE")
+    assert G.binds.ACTIONBUTTON2 is None
+    ns.UndoLast()
+    assert G.binds.ACTIONBUTTON2 == "SHIFT-2"
+    ns.ArrangeMouse(mf, "Button4")
+    assert G.binds.ACTIONBUTTON2 == "BUTTON4"
+    ns.UndoLast()
+    assert G.binds.ACTIONBUTTON2 == "SHIFT-2"
+    # drag Wrath onto Moonfire: they swap slots (and so keys); undo swaps back
+    ns.DragFrom(wr)
+    ns.Drop(mf)
+    assert G.slots[1] == 8921 and G.slots[2] == 5176 and ns.dragSlot is None, (G.slots[1], G.slots[2])
+    ns.UndoLast()
+    assert G.slots[1] == 5176 and G.slots[2] == 8921
+    # a drag that lands nowhere puts the spell back
+    ns.DragFrom(wr)
+    ns.DragDone()
+    lua.execute("advance(0)")
+    assert G.slots[1] == 5176 and G.cursor is None
+    # the tray: Hurricane is known and on no bar; R presses an empty slot; drop Hurricane there, undo takes it off
+    lua.execute("binds.ACTIONBUTTON7 = 'R' slots[7] = nil")
+    spells_t, open_t = ns.TrayContents()
+    assert [s.name for s in spells_t.values()] == ["Hurricane"], [s.name for s in spells_t.values()]
+    assert any(o.key == "R" and o.slot == 7 for o in open_t.values())
+    lua.execute("cursor = 16914")
+    ns.PlaceIn(7)
+    assert G.slots[7] == 16914
+    ns.UndoLast()
+    assert G.slots[7] is None
+    # the suggested set fills empty slots only and gives free keys only; undo takes it all back
+    before = {s: G.slots[s] for s in range(1, 121) if G.slots[s] is not None}
+    keys_before = dict(G.binds.items())
+    placed, given = ns.Suggest()
+    assert G.slots[56] == 16914, "Hurricane into the bottom-right's 8th (V)"
+    assert all(G.slots[s] == v for s, v in before.items()), "nothing replaced"
+    assert all(G.binds[c] == k for c, k in keys_before.items()), "no key taken from anything"
+    assert placed == 1 and given > 0 and G.binds.ACTIONBUTTON3 == "3", (placed, given, G.binds.ACTIONBUTTON3)
+    assert G.WildringChar.keysOwn is True, "Moonwater is told to leave the keys alone"
+    for _ in range(40):
+        ns.UndoLast()
+    assert G.slots[56] is None and G.binds.ACTIONBUTTON3 is None
+    assert dict(G.binds.items()) == keys_before
+    # a fight ends arrange mode, and the buttons cast again
+    fire(E, "PLAYER_REGEN_DISABLED")
+    assert not ns.arranging and not G.WildringTray.shown and not catcher.shown
+    assert all(b.attrs["type"] == "click" for b in lua.eval("frames").values() if b.places is not None)
+    fire(E, "PLAYER_REGEN_ENABLED")
+    lua.execute("advance(5) binds.ACTIONBUTTON7 = nil")
+    print("arrange: a key binds to the spell under the mouse; drag swaps; the tray and the suggested set fill only "
+          "what's empty; undo takes it all back; a fight ends it")
+
     # switching off puts everything back; switching in a fight waits
     lua.execute("combat = true")
     G.SlashCmdList.WILDRING("off")

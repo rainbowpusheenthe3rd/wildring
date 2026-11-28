@@ -518,15 +518,25 @@ local function Proxy(i)
         ns.hoverName = self.entry and self.entry.name           -- its lower ranks come out
         ns.Hover()
         ns.Refresh()
+        ns.arrangeHover = self                                  -- arrange mode: a key pressed now binds to it
         local d = self.delegate
         if d and d.action then
             ns.TooltipAt(self)
             GameTooltip:SetAction(d.action)
+            if ns.arranging and ns.ArrangeTip then ns.ArrangeTip(self) end
             GameTooltip:Show()
         end
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+    b:SetScript("OnLeave", function(self)
+        if ns.arrangeHover == self then ns.arrangeHover = nil end
+        GameTooltip:Hide() ns.Unhover()
+    end)
     b:SetScript("OnReceiveDrag", function(self) ns.Drop(self) end)     -- drop a spell on the ring
+    -- arrange mode: drag one spell onto another to swap them; Mouse 3, 4 and 5 bind like keys
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) if ns.arranging and ns.DragFrom then ns.DragFrom(self) end end)
+    b:SetScript("OnDragStop", function() if ns.DragDone then ns.DragDone() end end)
+    b:HookScript("OnMouseDown", function(self, button) if ns.arranging and ns.ArrangeMouse then ns.ArrangeMouse(self, button) end end)
     -- the key that presses it, just under its face; on a plain frame so it stays readable when the button is faint
     b.key = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     -- (28 Nov: the rank number at the corner read as a key, so the key sits on the circle's bottom edge and the
@@ -1043,14 +1053,17 @@ function ns.Refresh()
     local rest = lerp(REST, 1, fight)
     for _, b in ipairs(proxies) do
         if b.entry then
-            -- a lower rank (a satellite inside the branch) only shows while you hover its own spell (or it)
-            local hide = b.entry.extra and not (hovering and ns.hoverName == b.entry.name)
-            local a = hide and 0 or hovering and 1 or Op(OPACITY[b.entry.tier] * rest)
+            -- a lower rank (a satellite inside the branch) only shows while you hover its own spell (or it); in
+            -- arrange mode everything shows, at full strength
+            local all = ns.arranging
+            local look = hovering or all
+            local hide = b.entry.extra and not all and not (hovering and ns.hoverName == b.entry.name)
+            local a = hide and 0 or look and 1 or Op(OPACITY[b.entry.tier] * rest)
             -- a caster spell in cat or bear: a ghost, dim but readable, so you can see what's ready when you shift
-            if b.entry.ghost and not hide and not hovering then a = math.max(a, Op(0.35)) end
+            if b.entry.ghost and not hide and not look then a = math.max(a, Op(0.35)) end
             b:SetAlpha(a)
-            ns.Labels(b, hide and 0 or hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2),
-                hide and 0 or hovering and 1 or math.max(a, Op(0.45)))
+            ns.Labels(b, hide and 0 or look and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2),
+                hide and 0 or look and 1 or math.max(a, Op(0.45)))
         elseif b.places then
             b:SetAlpha(0)
             ns.Labels(b, 0, 0)
@@ -1788,6 +1801,11 @@ function ns.TogglePanel()
             Place(t)
             ns.Refresh()
         end, 0.01)
+        -- arrange mode: keys and spells, out of combat (28 Nov: "do need to be able to re-arrange keybinds")
+        panel.arrange = Toggle("Arrange keys and spells", function() return ns.arranging end, function(v)
+            ns.Arrange(v)
+            if ns.arranging then panel:Hide() end
+        end)
         panel:SetSize(240, -y + 4)
         function panel.Refresh()
             panel.quiet = true
@@ -1910,6 +1928,8 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     end
     if char.off then return end
     if e == "PLAYER_REGEN_DISABLED" then
+        -- a fight ends arrange mode (this event comes before the lockdown, so the buttons can still be reset)
+        if ns.arranging then ns.Arrange(false) end
         calmAt = nil
         GlideTo(Closing())
     elseif e == "PLAYER_REGEN_ENABLED" then
@@ -2008,6 +2028,17 @@ end
 function ns.Drop(b)
     if InCombatLockdown() or not b.delegate or not GetCursorInfo() then return end
     local slot = b.delegate.action
+    -- arrange mode, a spell dragged from the ring: the two swap places (each takes the other's key)
+    if ns.dragSlot then
+        local from = ns.dragSlot
+        ns.dragSlot = nil
+        PlaceAction(slot)
+        if GetCursorInfo() then PlaceAction(from) end
+        ClearCursor()
+        if from ~= slot and ns.NoteUndo then ns.NoteUndo({ swap = { from, slot } }) end
+        if ns.AfterMove then ns.AfterMove() end
+        return
+    end
     local info = { GetCursorInfo() }
     local name, id
     if info[1] == "spell" then
@@ -2247,12 +2278,485 @@ if ActionButtonSpellAlertManager then
     end
 end
 
+----------------------------------------------------------------------------------- arranging keys and spells
+-- 28 Nov: "do need to be able to re-arrange keybinds, so some UI changes to allow for that and assisted setup",
+-- and "be nice if players could easily get to sensible sets of abilities". Arrange mode (the wisp's panel, or
+-- /wildring keys), out of combat only:
+--   * every spell on the ring shows at full strength, its lower ranks out, and clicking casts nothing;
+--   * hover a spell and press a key, with any modifiers (or Mouse 3, 4, 5): that key now casts it. Its old key
+--     comes off it, and whatever the new key cast before loses it (said in chat). Delete or Backspace takes its key
+--     off; Escape finishes;
+--   * drag a spell onto another: they swap places, so each takes the other's key;
+--   * the tray at the top: spells you know that are on no bar (drag one onto the ring or a socket), and the keys
+--     with nothing on them (drop a spell there);
+--   * Suggested set: the druid layout (Moonwater's layout 2, spells only) fills empty slots and gives free keys to
+--     buttons with none; it never replaces anything;
+--   * Undo: every change made here, newest first.
+-- Keys are saved as this character's bindings, and WildringChar.keysOwn tells Moonwater to stop re-binding its
+-- layout at login (the step towards retiring it, 28 Nov). Grossman et al. (2007): show the key on the command.
+do
+    local MODKEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+                      LMETA = true, RMETA = true, UNKNOWN = true }
+    local MOUSEKEY = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+    local undo, catcher, tray = {}, nil, nil
+    local function Say(s) print("|cffa8d39fWildring|r: " .. s) end
+    local function Pick(id) if C_Spell and C_Spell.PickupSpell then C_Spell.PickupSpell(id) else PickupSpell(id) end end
+
+    --- A key with the modifiers held, in the binding's own order: ALT-CTRL-SHIFT-Q.
+    function ns.Chord(key)
+        local function down(f) return f ~= nil and f() end
+        return (down(IsAltKeyDown) and "ALT-" or "") .. (down(IsControlKeyDown) and "CTRL-" or "")
+            .. (down(IsShiftKeyDown) and "SHIFT-" or "") .. key
+    end
+
+    function ns.NoteUndo(u) undo[#undo + 1] = u end
+    local function Save()
+        SaveBindings(CHARACTER_BINDINGS or 2)
+        char.keysOwn = true
+    end
+
+    --- What the button a binding command presses casts now (nil for an empty slot or another kind of command).
+    local function SpellOn(command)
+        for _, bar in ipairs(BARS) do
+            local n = command and command:match("^" .. bar[3] .. "(%d+)$")
+            if n then
+                local d = _G[bar[1] .. n]
+                return d and ActionSpell(d.action)
+            end
+        end
+    end
+
+    function ns.AfterKeys()
+        C_Timer.After(0, function()
+            ns.UpdateButtons()
+            ns.Refresh()
+            if ns.FillTray then ns.FillTray() end
+        end)
+    end
+    function ns.AfterMove()
+        C_Timer.After(0, function()
+            if InCombatLockdown() then return end
+            Layout() Place(t) ns.UpdateButtons() ns.Refresh()
+            if ns.FillTray then ns.FillTray() end
+        end)
+    end
+
+    --- Binds key to the ring button b: its other keys come off it, and the key leaves whatever it pressed before.
+    function ns.BindKey(b, key)
+        local command = b and b.command
+        if not command or InCombatLockdown() then return end
+        local was = GetBindingAction(key) or ""
+        if was == command then return end
+        undo[#undo + 1] = { key = key, was = was, command = command, keys = { GetBindingKey(command) } }
+        local lost = was ~= "" and SpellOn(was)
+        for _, k in ipairs({ GetBindingKey(command) }) do SetBinding(k) end
+        SetBinding(key, command)
+        Save()
+        local name = (b.entry and b.entry.name) or SpellOn(command) or "it"
+        local note = ""
+        if lost and lost ~= name then
+            note = GetBindingKey(was) and (" (it cast " .. lost .. ")") or (" (it cast " .. lost .. ", which now has no key)")
+        end
+        Say(("%s now casts %s%s"):format(Short(key), name, note))
+        ns.AfterKeys()
+    end
+
+    --- Takes every key off the ring button b.
+    function ns.ClearKeys(b)
+        local command = b and b.command
+        if not command or InCombatLockdown() then return end
+        local keys = { GetBindingKey(command) }
+        for _, k in ipairs(keys) do
+            undo[#undo + 1] = { key = k, was = command, command = command, keys = {} }
+            SetBinding(k)
+        end
+        if #keys > 0 then
+            Save()
+            Say(("%s has no key now"):format((b.entry and b.entry.name) or "it"))
+            ns.AfterKeys()
+        end
+    end
+
+    --- Undoes the newest change made in arrange mode: a key, a swap, or a spell the suggested set put in.
+    function ns.UndoLast()
+        local u = table.remove(undo)
+        if not u or InCombatLockdown() then if not u then Say("nothing to undo") end return end
+        if u.swap then
+            ClearCursor()
+            PickupAction(u.swap[2])
+            PlaceAction(u.swap[1])
+            if GetCursorInfo() then PlaceAction(u.swap[2]) end
+            ClearCursor()
+            Say("swap undone")
+            ns.AfterMove()
+        elseif u.placed then
+            ClearCursor()
+            PickupAction(u.placed)
+            ClearCursor()
+            Say("taken off again: " .. (u.name or "a spell"))
+            ns.AfterMove()
+        else
+            SetBinding(u.key)
+            if u.was and u.was ~= "" then SetBinding(u.key, u.was) end
+            for _, k in ipairs(u.keys or {}) do SetBinding(k, u.command) end
+            Save()
+            Say("undone: " .. Short(u.key))
+            ns.AfterKeys()
+        end
+    end
+
+    function ns.ArrangeMouse(b, button)
+        if MOUSEKEY[button] then ns.BindKey(b, ns.Chord(MOUSEKEY[button])) end
+    end
+
+    function ns.DragFrom(b)
+        if InCombatLockdown() or not b.delegate or not b.delegate.action then return end
+        ns.dragSlot = b.delegate.action
+        ClearCursor()
+        PickupAction(ns.dragSlot)
+    end
+
+    --- After a drag from the ring that landed nowhere: the spell goes back where it was, never off the bars.
+    function ns.DragDone()
+        C_Timer.After(0, function()
+            local from = ns.dragSlot
+            ns.dragSlot = nil
+            if from and GetCursorInfo() and not InCombatLockdown() then
+                PlaceAction(from)
+                ClearCursor()
+            end
+        end)
+    end
+
+    --- Puts what's on the cursor into an empty slot (a tray socket); from the ring, it moves there.
+    function ns.PlaceIn(slot)
+        if InCombatLockdown() or not GetCursorInfo() then return end
+        local from = ns.dragSlot
+        ns.dragSlot = nil
+        PlaceAction(slot)
+        if GetCursorInfo() and from then PlaceAction(from) end
+        ClearCursor()
+        ns.NoteUndo(from and { swap = { from, slot } } or { placed = slot, name = ActionSpell(slot) })
+        ns.AfterMove()
+    end
+
+    --- The hovered button's tooltip in arrange mode: its key, what the same key casts in the other forms, how to
+    -- change it.
+    function ns.ArrangeTip(b)
+        local keys = b.command and { GetBindingKey(b.command) } or {}
+        local shown = {}
+        for _, k in ipairs(keys) do shown[#shown + 1] = Short(k) end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(#shown > 0 and ("Key: " .. table.concat(shown, ", ")) or "No key", 1, 0.82, 0.22)
+        local n = b.command and tonumber(b.command:match("^ACTIONBUTTON(%d+)$"))
+        if n then                                            -- the main bar pages with the form: one key, a spell each
+            local also = {}
+            for _, f in ipairs({ { "caster", 0 }, { "cat", 72 }, { "bear", 96 }, { "moonkin", 108 } }) do
+                local s = ActionSpell(f[2] + n)
+                if s and f[1] ~= ns.form then also[#also + 1] = ("%s (%s)"):format(s, f[1]) end
+            end
+            if #also > 0 then GameTooltip:AddLine("The same key in other forms: " .. table.concat(also, ", "), 0.7, 0.7, 0.7, true) end
+        end
+        GameTooltip:AddLine("Press a key to bind it. Delete takes it off. Drag onto another spell to swap.", 0.66, 0.83, 0.62, true)
+    end
+
+    -------------------------------------------------------------------------- the suggested set
+    -- The druid layout (Moonwater's layout 2, approved 18 Nov), as spells: per page, slot n of that page; a
+    -- { name, rank } entry is that rank (only for spells whose lower ranks cast faster: Wrath, Healing Touch;
+    -- Luke's keys of 28 Nov: 1, 2, 3 = Wrath rank 1, rank 2, top; Shift-1, 2, 3 the same for Healing Touch).
+    local CAT = { "Claw", "Rake", "Ferocious Bite", "Rip", "Faerie Fire (Feral)", "Shred", "Tiger's Fury", "Prowl",
+                  "Ravage", "Cower", "Pounce", "Dash" }
+    local SETS = {
+        DRUID = {
+            pages = {
+                [0] = { { "Wrath", 1 }, { "Wrath", 2 }, "Wrath", "Moonfire", "Faerie Fire", "Rejuvenation", "Regrowth",
+                        "Entangling Roots", "Starfire", "Hibernate", "Nature's Grasp", "Barkskin" },
+                [72] = CAT, [84] = CAT,
+                [96] = { "Maul", "Swipe", "Demoralizing Roar", "Enrage", "Faerie Fire (Feral)", "Growl", "Bash",
+                         "Feral Charge", "Challenging Roar", false, false, "Frenzied Regeneration" },
+                [60] = { { "Healing Touch", 1 }, { "Healing Touch", 2 }, "Healing Touch" },
+                [48] = { "Mark of the Wild", "Thorns", "Remove Curse", "Cure Poison", "Rebirth", "Innervate",
+                         "Insect Swarm", "Hurricane" },
+            },
+            keys = {
+                ACTIONBUTTON = { "1", "2", "3", "4", "Q", "E", "R", "F", "C", "T", "BUTTON4", "BUTTON5" },
+                MULTIACTIONBAR1BUTTON = { "SHIFT-1", "SHIFT-2", "SHIFT-3" },
+                MULTIACTIONBAR2BUTTON = { "SHIFT-W", "SHIFT-A", "Z", "SHIFT-Z", "B", "6", "G", "V" },
+            },
+        },
+    }
+    ns.SETS = SETS
+
+    --- The slots you can see alongside a page: its own 12 and the two bottom bars, which don't page.
+    local function Seen(page)
+        local s = {}
+        local own = (page == 48 or page == 60) and 0 or page
+        for n = 1, 12 do s[#s + 1] = own + n end
+        for n = 49, 72 do s[#s + 1] = n end
+        return s
+    end
+
+    --- Fills empty slots from the class's suggested set and gives free keys to buttons that have none. Nothing is
+    -- ever replaced. Returns the spells placed and the keys given.
+    function ns.Suggest()
+        if InCombatLockdown() then Say("after this fight") return 0, 0 end
+        local class = select(2, UnitClass("player"))
+        local set = SETS[class]
+        if not set then Say(("no suggested set for %s yet; drag spells from the tray instead"):format(class and class:lower() or "your class")) return 0, 0 end
+        local book = ns.Book()
+        local placed, given = 0, 0
+        for page, list in pairs(set.pages) do
+            for n, what in ipairs(list) do
+                local name = type(what) == "table" and what[1] or what
+                local rank = type(what) == "table" and what[2] or nil
+                local bk = name and book[name]
+                local id = bk and (rank and bk.top and bk.top > rank and bk.ids[rank] or (not rank and bk.ids[bk.top or 0]))
+                local slot = page + n
+                if id and not Filled(slot) then
+                    local present = false
+                    for _, s in ipairs(Seen(page)) do
+                        if ActionSpell(s) == name then
+                            local r = tonumber(ns.RankOf(s) or "")
+                            if (rank and r == rank) or (not rank and (r == nil or r == bk.top)) then present = true break end
+                        end
+                    end
+                    if not present then
+                        ClearCursor()
+                        Pick(id)
+                        if GetCursorInfo() then
+                            PlaceAction(slot)
+                            placed = placed + 1
+                            ns.NoteUndo({ placed = slot, name = name })
+                        end
+                        ClearCursor()
+                    end
+                end
+            end
+        end
+        for prefix, keys in pairs(set.keys) do
+            for n, key in ipairs(keys) do
+                local command = prefix .. n
+                if not GetBindingKey(command) and (GetBindingAction(key) or "") == "" then
+                    SetBinding(key, command)
+                    ns.NoteUndo({ key = key, was = "", command = command, keys = {} })
+                    given = given + 1
+                end
+            end
+        end
+        if given > 0 then Save() end
+        Say(("suggested set: %d spells into empty slots, %d free keys given. Nothing was replaced; Undo takes them back."):format(placed, given))
+        ns.AfterMove()
+        return placed, given
+    end
+
+    -------------------------------------------------------------------------- the tray
+    local function Icon(parent, size)
+        local f = CreateFrame("Button", nil, parent)
+        f:SetSize(size, size)
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetAllPoints()
+        f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        f.rim = f:CreateTexture(nil, "OVERLAY")
+        f.rim:SetTexture(DIR .. "rim")
+        f.rim:SetAllPoints()
+        f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        f.label:SetPoint("TOP", f, "BOTTOM", 0, -2)
+        f.label:SetShadowColor(0, 0, 0, 1)
+        f.label:SetShadowOffset(1, -1)
+        f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        return f
+    end
+
+    local function Btn(parent, label, fn)
+        local b = CreateFrame("Button", nil, parent)
+        b:SetSize(120, 20)
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        b.bg:SetColorTexture(0.84, 0.87, 0.94, 0.18)
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.text:SetPoint("CENTER")
+        b.text:SetText(label)
+        b:SetScript("OnClick", fn)
+        return b
+    end
+
+    local SKIP = { Attack = true, ["Auto Shot"] = true, Shoot = true }
+    local spellIcons, sockets = {}, {}
+
+    --- Spells in the spellbook on no bar (active ones, top rank), and the keys whose slot is empty.
+    function ns.TrayContents()
+        local onBars = {}
+        for s = 1, 120 do
+            local n = Filled(s) and ActionSpell(s)
+            if n then onBars[n] = true end
+        end
+        local spells = {}
+        for name, bk in pairs(ns.Book()) do
+            local id = bk.ids[bk.top or 0] or select(2, next(bk.ids))
+            local passive = id and ((C_Spell and C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(id))
+                or (IsPassiveSpell and IsPassiveSpell(id)))
+            if id and not onBars[name] and not passive and not SKIP[name] then spells[#spells + 1] = { name = name, id = id } end
+        end
+        table.sort(spells, function(a, b) return a.name < b.name end)
+        local open = {}
+        for _, bar in ipairs(BARS) do
+            for n = 1, bar[2] do
+                local d = _G[bar[1] .. n]
+                local key = GetBindingKey(bar[3] .. n)
+                if d and d.action and key and not Filled(d.action) then
+                    open[#open + 1] = { key = key, slot = d.action, command = bar[3] .. n }
+                end
+            end
+        end
+        return spells, open
+    end
+
+    function ns.FillTray()
+        if not tray or not tray:IsShown() then return end
+        local spells, open = ns.TrayContents()
+        local size, gap = 30, 6
+        for i, s in ipairs(spells) do
+            if i > 20 then break end
+            local f = spellIcons[i] or Icon(tray, size)
+            spellIcons[i] = f
+            f.spellID, f.name = s.id, s.name
+            f.icon:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(s.id)) or (GetSpellTexture and GetSpellTexture(s.id)))
+            f.label:SetText("")
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", tray, "TOPLEFT", 12 + (i - 1) * (size + gap), -40)
+            if not f.wired then
+                f.wired = true
+                f:RegisterForDrag("LeftButton")
+                local function pick(self) if not InCombatLockdown() then ClearCursor() ns.dragSlot = nil Pick(self.spellID) end end
+                f:SetScript("OnDragStart", pick)
+                f:SetScript("OnClick", pick)
+                f:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                    GameTooltip:SetSpellByID(self.spellID)
+                    GameTooltip:AddLine("Drag onto the ring, or onto an empty key below", 0.66, 0.83, 0.62, true)
+                    GameTooltip:Show()
+                end)
+            end
+            f:Show()
+        end
+        for i = math.min(#spells, 20) + 1, #spellIcons do spellIcons[i]:Hide() end
+        tray.more:SetText(#spells > 20 and ("and %d more in your spellbook"):format(#spells - 20)
+            or (#spells == 0 and "every spell you know is on a bar" or ""))
+        for i, o in ipairs(open) do
+            if i > 16 then break end
+            local f = sockets[i] or Icon(tray, size)
+            sockets[i] = f
+            f.slot = o.slot
+            f.icon:SetColorTexture(0.05, 0.05, 0.11, 0.9)
+            f.label:SetText(Short(o.key))
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", tray, "TOPLEFT", 12 + (i - 1) * (size + gap), -112)
+            if not f.wired then
+                f.wired = true
+                f:SetScript("OnReceiveDrag", function(self) ns.PlaceIn(self.slot) end)
+                f:SetScript("OnClick", function(self) ns.PlaceIn(self.slot) end)
+                f:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                    GameTooltip:AddLine(("%s: nothing on it"):format(self.label:GetText() or ""), 1, 0.82, 0.22)
+                    GameTooltip:AddLine("Drop a spell here to put it on this key", 0.66, 0.83, 0.62, true)
+                    GameTooltip:Show()
+                end)
+            end
+            f:Show()
+        end
+        for i = math.min(#open, 16) + 1, #sockets do sockets[i]:Hide() end
+        tray.none:SetText(#open == 0 and "every key has a spell" or "")
+        tray:SetWidth(math.max(560, 24 + 20 * (size + gap)))
+    end
+
+    local function Tray()
+        tray = CreateFrame("Frame", "WildringTray", UIParent)
+        tray:SetFrameStrata("DIALOG")
+        tray:SetPoint("TOP", UIParent, "TOP", 0, -24)
+        tray:SetSize(744, 196)
+        tray:EnableMouse(true)
+        local bg = tray:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.05, 0.05, 0.12, 0.88)
+        local title = tray:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        title:SetPoint("TOPLEFT", 12, -8)
+        title:SetText("Arranging keys: hover a spell on the ring and press a key. Drag one spell onto another to swap. Esc when done.")
+        local h1 = tray:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        h1:SetPoint("TOPLEFT", 12, -26)
+        h1:SetText("Spells you know that are on no bar")
+        tray.more = tray:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        tray.more:SetPoint("TOPLEFT", 12, -76)
+        local h2 = tray:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        h2:SetPoint("TOPLEFT", 12, -98)
+        h2:SetText("Keys with nothing on them (in this form)")
+        tray.none = tray:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        tray.none:SetPoint("TOPLEFT", 12, -116)
+        local done = Btn(tray, "Done", function() ns.Arrange(false) end)
+        done:SetPoint("BOTTOMRIGHT", -12, 10)
+        local und = Btn(tray, "Undo", function() ns.UndoLast() end)
+        und:SetPoint("RIGHT", done, "LEFT", -8, 0)
+        local sug = Btn(tray, "Suggested set", function() ns.Suggest() end)
+        sug:SetPoint("RIGHT", und, "LEFT", -8, 0)
+        tray.suggest = sug
+        tray:Hide()
+    end
+
+    local function Catcher()
+        catcher = CreateFrame("Frame", "WildringKeyCatcher", UIParent)
+        catcher:SetAllPoints(UIParent)
+        catcher:EnableKeyboard(true)
+        catcher:SetScript("OnKeyDown", function(self, key)
+            if key == "ESCAPE" then
+                self:SetPropagateKeyboardInput(false)
+                ns.Arrange(false)
+                return
+            end
+            local b = ns.arrangeHover
+            -- not over a spell: keys work as usual (you can still walk about)
+            if not b or MODKEYS[key] then self:SetPropagateKeyboardInput(true) return end
+            self:SetPropagateKeyboardInput(false)
+            if key == "DELETE" or key == "BACKSPACE" then ns.ClearKeys(b) else ns.BindKey(b, ns.Chord(key)) end
+        end)
+        catcher:Hide()
+    end
+
+    --- Arrange mode on or off (out of combat; a fight starting ends it).
+    function ns.Arrange(on)
+        on = on and true or false
+        if on == (ns.arranging == true) then return end
+        if on and (not char or char.off) then Say("switch Wildring on first (/wildring)") return end
+        if on and InCombatLockdown() then Say("after this fight") return end
+        ns.arranging = on
+        if not InCombatLockdown() then
+            for _, b in ipairs(proxies) do
+                if on then b:SetAttribute("type", nil) else b:SetAttribute("type", "click") end   -- clicks cast nothing
+            end
+        end
+        if not catcher then Catcher() Tray() end
+        catcher:SetShown(on)
+        tray:SetShown(on)
+        if on then
+            ns.FillTray()
+            Say("arranging keys. Hover a spell and press a key; Esc when done.")
+        else
+            ns.arrangeHover, ns.dragSlot = nil, nil
+            GameTooltip:Hide()
+            ClearCursor()
+            Say(#undo > 0 and ("keys saved for this character (%d changes)"):format(#undo) or "done")
+            wipe(undo)
+        end
+        ns.Refresh()
+    end
+end
+
 SLASH_WILDRING1, SLASH_WILDRING2 = "/wildring", "/wring"
 SlashCmdList.WILDRING = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "on" then ns.Set(true)
     elseif msg == "off" then ns.Set(false)
     elseif msg == "options" then ns.TogglePanel()
+    elseif msg == "keys" then ns.Arrange(not ns.arranging)
+    elseif msg == "suggest" then ns.Suggest()
     elseif msg == "debug" then
         for _, k in ipairs({ "rest", "fight" }) do
             local d = char.diag and char.diag[k]
@@ -2289,7 +2793,7 @@ SlashCmdList.WILDRING = function(msg)
         end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | minimap | relayout")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | minimap | relayout")
     end
 end
 
