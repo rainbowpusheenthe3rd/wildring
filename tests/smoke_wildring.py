@@ -73,6 +73,8 @@ local function region(name)
   function r:IsMouseOver() return self.over == true end
   function r:IsVisible() return self.shown and (self.parent == nil or self.parent == false or self.parent.IsVisible == nil or self.parent:IsVisible()) end
   function r:GetScript(k) return self.scripts[k] end
+  function r:GetNumPoints() return #self.points end
+  function r:GetPoint(i) return unpack(self.points[i]) end
   function r:GetAttribute(k) return self.attrs[k] end
   function r:SetFrameRef(k, v) self.refs[k] = v end
   function r:GetFrameRef(k) return self.refs[k] end
@@ -187,6 +189,7 @@ def main():
     # a druid's bars: Wrath, Moonfire, Starfire on the main bar; heals and roots on the bottom-left
     lua.execute("slots[1], slots[2], slots[3], slots[4] = 5176, 8921, 2912, 339 "
                 "slots[61], slots[62], slots[63] = 774, 8936, 5185 slots[5], slots[6] = 5177, 5178")
+    G.BuffFrame.SetPoint(G.BuffFrame, "TOPRIGHT", G.UIParent, "TOPRIGHT", -205, -13)       # where Edit Mode had it
     fire(E, "ADDON_LOADED", "Wildring")
     # Moonfire cast most, then Wrath: they take the two places at eye level
     for spell, n in ((8921, 30), (5176, 20), (774, 9), (2912, 5)):
@@ -227,8 +230,13 @@ def main():
     # parked: Blizzard's bars, buffs, minimap and menu sit in a hidden frame
     parked = G.MainActionBar.parent
     assert not same(parked, G.UIParent) and not parked.shown
-    for n in ("MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer", "BagsBar"):
+    for n in ("MultiBarBottomLeft", "MinimapCluster", "MicroMenuContainer", "BagsBar"):
         assert same(G[n].parent, parked), n
+    # Blizzard's buff frame stays (it can read auras in combat; addons can't): under you, inside the ring
+    bf = G.BuffFrame
+    assert same(bf.parent, G.UIParent) and bf.x == 0 and abs(bf.y + 0.19 * 1080) < 1e-6, (bf.x, bf.y)
+    bf.SetPoint(bf, "TOPRIGHT", G.UIParent, "TOPRIGHT", -205, -13)       # Edit Mode puts it back: held
+    assert bf.x == 0 and abs(bf.y + 0.19 * 1080) < 1e-6, (bf.x, bf.y)
 
     # at rest: Moonfire (180) at the left edge, Wrath (0) at the right; the moon at the top of the right crescent
     H, W = 1080, 1920
@@ -409,11 +417,12 @@ def main():
     lua.execute("combat = false")
     fire(E, "PLAYER_REGEN_ENABLED")
     assert not G.WildringHeader.shown
-    for n in ("MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer", "BagsBar"):
+    for n in ("MainActionBar", "MultiBarBottomLeft", "MinimapCluster", "MicroMenuContainer", "BagsBar"):
         assert same(G[n].parent, G.UIParent), n
     assert G.drivers["combat"] is None and G.WildringChar.off is True
     assert abs(xp.alpha - 1) < 1e-6, "off: the XP bar back to full"
     assert G.ObjectiveTrackerFrame.shown, "off: the tracker back"
+    assert G.BuffFrame.x == -205 and G.BuffFrame.y == -13 and G.BuffFrame.GetNumPoints(G.BuffFrame) == 1, "off: the buff frame back"
     assert not motw.cancel.shown, "off: no invisible buff twins left to click"
     G.SlashCmdList.WILDRING("")
     assert G.WildringHeader.shown and same(G.MainActionBar.parent, parked)

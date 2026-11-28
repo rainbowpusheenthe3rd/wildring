@@ -29,7 +29,7 @@ local BARS = { { "ActionButton", 12, "ACTIONBUTTON" }, { "MultiBarBottomLeftButt
                { "MultiBar7Button", 12, "MULTIACTIONBAR7BUTTON" } }
 local PARK = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
                "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "MicroMenuContainer",
-               "BagsBar", "BuffFrame", "DebuffFrame" }       -- the minimap: ns.Minimap, a switch of its own
+               "BagsBar" }       -- the minimap: ns.Minimap; the buff and debuff frames: ns.AuraFrames
 -- The XP and reputation bars stay, faint until the mouse is over them.
 local XPBARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
 local XP_REST = 0.2
@@ -853,6 +853,7 @@ function ns.Set(on)
         ns.keyf:Show()
         ns.XpFade(true)
         ns.Minimap()
+        ns.AuraFrames(true)
         ns.Tracker(true)
         living:Show()
         RegisterStateDriver(header, "combat", "[combat] 1; 0")
@@ -870,6 +871,7 @@ function ns.Set(on)
         ns.keyf:Hide()
         ns.XpFade(false)
         ns.Minimap()
+        ns.AuraFrames(false)
         ns.Tracker(false)
         living:Hide()
         ns.SyncCancels()
@@ -898,6 +900,49 @@ function ns.XpFade(on)
     xpFader:SetShown(on)
     if not on then
         for _, name in ipairs(ns.FADED) do local f = _G[name] if f and f.SetAlpha then f:SetAlpha(1) end end
+    end
+end
+
+-- Blizzard's own buff and debuff frames, moved to just under you inside the ring. In combat this client refuses
+-- aura reads from addons ("Auras cannot be accessed when secret", Manabloom 9 Nov), so Wildring's own leaves,
+-- flowers and thorns hold still in a fight; Blizzard's frames don't, and collapsed they show the short buffs
+-- (your HoTs, procs) and fold the long ones away. Placed out of combat only; held there if Edit Mode moves them;
+-- switching off puts back the points they had.
+local AURA_AT = { BuffFrame = -0.19, DebuffFrame = -0.26 }      -- below the centre, as shares of the height
+local auraHome, auraHooked, auraPlacing = {}, {}, false
+local function PlaceAura(f, dy)
+    auraPlacing = true
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, dy * H)
+    auraPlacing = false
+end
+function ns.AuraFrames(on)
+    if InCombatLockdown() then return end
+    for name, dy in pairs(AURA_AT) do
+        local f = _G[name]
+        if f and f.GetNumPoints then
+            if on then
+                if not auraHome[f] then
+                    local pts = {}
+                    for i = 1, f:GetNumPoints() do pts[i] = { f:GetPoint(i) } end
+                    auraHome[f] = pts
+                end
+                if not auraHooked[f] then
+                    auraHooked[f] = true
+                    hooksecurefunc(f, "SetPoint", function(self)
+                        if auraPlacing or not char or char.off or InCombatLockdown() then return end
+                        PlaceAura(self, dy)
+                    end)
+                end
+                PlaceAura(f, dy)
+            elseif auraHome[f] then
+                auraPlacing = true
+                f:ClearAllPoints()
+                for _, pt in ipairs(auraHome[f]) do f:SetPoint(unpack(pt)) end
+                auraPlacing = false
+                auraHome[f] = nil
+            end
+        end
     end
 end
 
