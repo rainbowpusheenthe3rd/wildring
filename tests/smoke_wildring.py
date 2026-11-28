@@ -627,6 +627,36 @@ def main():
     G.SlashCmdList.WILDRING("relayout")
     print("ranks: the top rank is the button; any rank lights it; a dropped spell brings ranks 1 and 2 along")
 
+    # a full caster ring (main bar and two side bars) still leaves every bear ability a place
+    lua.execute("""
+      saved = {} for k, v in pairs(slots) do saved[k] = v end
+      for i = 1, 12 do
+        spells[9000 + i], spells[9100 + i], spells[9200 + i], spells[9300 + i] = "C" .. i, "L" .. i, "R" .. i, "B" .. i
+        slots[i], slots[60 + i], slots[48 + i], slots[96 + i] = 9000 + i, 9100 + i, 9200 + i, 9300 + i
+      end
+      for i = 1, 12 do local m = CreateFrame("CheckButton", "MultiBarBottomRightButton" .. i) m.action = 48 + i end
+    """)
+    G.SlashCmdList.WILDRING("relayout")
+    allb = [b for b in lua.eval("frames").values() if b.places]
+    bear_named = sorted(b.places.bear.name for b in allb if b.places.bear and b.places.bear.name
+                        and b.places.bear.name.startswith("B"))
+    assert len(bear_named) == 12, bear_named
+    angs = [b.places.bear.ang for b in allb if b.places.bear and not b.places.bear.extra]
+    assert len(angs) == len(set(angs)), "no two spells share a place"
+    lua.execute("slots = saved")
+    # Moonwater's forms are on the wheel through hidden buttons: the ring shows that key on the form's button
+    lua.execute("""
+      local k = CreateFrame("Button", "MoonwaterKey2") k.attrs.macrotext = "/cast Bear Form"
+      local t = CreateFrame("Button", "MoonwaterKey3") t.attrs.macrotext = "/cast [swimming] Aquatic Form; Travel Form"
+      binds["CLICK MoonwaterKey2:LeftButton"] = "ALT-MOUSEWHEELDOWN"
+      binds["CLICK MoonwaterKey3:LeftButton"] = "CTRL-MOUSEWHEELUP"
+    """)
+    keys = ns.ClickKeys()
+    assert keys["Bear Form"] == "ALT-MOUSEWHEELDOWN" and keys["Travel Form"] == "CTRL-MOUSEWHEELUP"
+    assert keys["Aquatic Form"] == "CTRL-MOUSEWHEELUP" and ns.Short(keys["Bear Form"]) == "aWd"
+    G.SlashCmdList.WILDRING("relayout")
+    print("forms: a full ring still leaves the bear page room; the wheel keys of Moonwater's forms show")
+
     # switching off puts everything back; switching in a fight waits
     lua.execute("combat = true")
     G.SlashCmdList.WILDRING("off")

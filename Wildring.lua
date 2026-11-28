@@ -49,7 +49,9 @@ ns.Short = Short
 
 -- Where the spells sit by rank: the two most cast level with your eyes, either side; then outward in pairs.
 local ANGLES = { 180, 0 }
-for _, d in ipairs({ 16, -16, 32, -32, 48, -48, 64, -64, 80, -80 }) do
+-- 30 places, 12 degrees apart (28 Nov: at 22 places, 16 apart, cat and bear ran out: every caster place stays
+-- reserved in the other forms, and Maul and Swipe, on Wrath's lower-rank keys, had none to inherit)
+for _, d in ipairs({ 12, -12, 24, -24, 36, -36, 48, -48, 60, -60, 72, -72, 84, -84 }) do
     ANGLES[#ANGLES + 1] = 180 + d
     ANGLES[#ANGLES + 1] = (360 - d) % 360
 end
@@ -302,6 +304,41 @@ end
 --- What a macro on an action slot casts, read from its own text: the first option of its first /cast line, without
 -- conditions or rank ("/cast [@mouseover] Regrowth(Rank 3)" -> "Regrowth", "3"). For macros the game can't name
 -- (28 Nov: Moonwater's macros showed the red question mark and couldn't be ranked).
+--- Every spell a macro's text casts, by name, in order: all options of its /cast lines, conditions and ranks
+-- stripped ("/cast [swimming] Aquatic Form; Travel Form" -> Aquatic Form, Travel Form).
+local function CastNames(body)
+    local out = {}
+    for line in (body or ""):gmatch("[^\n]+") do
+        local rest = line:match("^%s*/cast%s+(.+)")
+        if rest then
+            for opt in rest:gmatch("[^;]+") do
+                local name = opt:gsub("%b[]", ""):gsub("%(.-%)", ""):gsub("^%s+", ""):gsub("%s+$", "")
+                if name ~= "" then out[#out + 1] = name end
+            end
+        end
+    end
+    return out
+end
+ns.CastNames = CastNames
+
+--- Keys bound to hidden buttons that cast a spell (Moonwater's forms on the mouse wheel: "CLICK MoonwaterKeyN"),
+-- as spell name -> key (28 Nov: Bear Form showed no key, because its key isn't on any action bar).
+function ns.ClickKeys()
+    local out = {}
+    for i = 1, 12 do
+        local btn = _G["MoonwaterKey" .. i]
+        if btn and btn.GetAttribute then
+            local key = GetBindingKey("CLICK MoonwaterKey" .. i .. ":LeftButton")
+            if key then
+                for _, name in ipairs(CastNames(btn:GetAttribute("macrotext"))) do
+                    if not out[name] then out[name] = key end
+                end
+            end
+        end
+    end
+    return out
+end
+
 local function MacroCast(action)
     local mname = GetActionText and GetActionText(action)
     local idx = mname and GetMacroIndexByName and GetMacroIndexByName(mname)
@@ -1302,6 +1339,8 @@ function ns.UpdateButtons()
     if char then char.diag = d end
     local s = d and (d.cd or { runs = 0, errors = 0 })
     if d then d.cd = s end
+    local ok, keys = pcall(ns.ClickKeys)
+    ns.clickKeys = ok and keys or nil
     for _, b in ipairs(proxies) do
         local ok, err = pcall(ns.UpdateButton, b)
         if s then
@@ -1336,7 +1375,12 @@ function ns.UpdateButton(b)
     do
         local d = b.places and b.delegate
         local action = d and d.action
-        if b.command then b.key:SetText(Short((GetBindingKey(b.command)))) end
+        if b.command then
+            -- its bar key, or, for a spell cast by a hidden keyed button (Moonwater's forms on the wheel), that key
+            local key = GetBindingKey(b.command)
+            if not key and b.entry and ns.clickKeys then key = ns.clickKeys[b.entry.name] end
+            b.key:SetText(Short(key))
+        end
         -- a button you can't see shows no labels either (the second check, after Refresh's)
         if not b:IsShown() or (b:GetAlpha() or 0) <= 0.01 then
             b.key:Hide() b.rankText:Hide() b.plate:Hide() b.plateRim:Hide()
