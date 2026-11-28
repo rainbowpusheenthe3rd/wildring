@@ -969,7 +969,34 @@ end
 
 --- Icons, usability, cooldowns: read from each Blizzard button's current action.
 function ns.UpdateButtons()
-    for _, b in ipairs(proxies) do pcall(ns.UpdateButton, b) end
+    -- Diagnosis (28 Nov: the ring's icons show no cooldown). Hypotheses: an error in the cooldown call, swallowed
+    -- here; the swipe drawn but unseen (hidden, no size, under the icon); or no update reaching the buttons.
+    -- WildringChar.diag.cd keeps runs, errors, the last error, and what the last cooldown looked like.
+    local d = char and (char.diag or {})
+    if char then char.diag = d end
+    local s = d and (d.cd or { runs = 0, errors = 0 })
+    if d then d.cd = s end
+    for _, b in ipairs(proxies) do
+        local ok, err = pcall(ns.UpdateButton, b)
+        if s then
+            s.runs = s.runs + 1
+            if not ok then s.errors, s.lastError, s.errorAt = s.errors + 1, tostring(err), date("%H:%M:%S") end
+        end
+    end
+end
+
+--- What one button's cooldown looks like now, for the log: the info's state and the swipe frame's.
+function ns.CooldownSeen(b, info)
+    local s = char and char.diag and char.diag.cd
+    if not s then return end
+    local function show(v)
+        if issecretvalue and issecretvalue(v) then return "sealed" end
+        return tostring(v)
+    end
+    s.info = info and ("active=%s duration=%s"):format(show(info.isActive), show(info.duration)) or "none"
+    s.swipe = ("shown=%s visible=%s size=%.0fx%.0f alpha=%.2f"):format(tostring(b.cd:IsShown()),
+        tostring(b.cd:IsVisible()), b.cd:GetWidth() or 0, b.cd:GetHeight() or 0, b.cd:GetEffectiveAlpha() or 0)
+    s.at = date("%H:%M:%S")
 end
 
 --- One button: its key, icon, usability and cooldown.
@@ -1008,6 +1035,7 @@ function ns.UpdateButton(b)
                 elseif cd then
                     b.cd:SetCooldown(cd.startTime, cd.duration)
                 end
+                if b.places and b.places.caster and b.places.caster.rank == 1 then pcall(ns.CooldownSeen, b, cd) end
             end
         end
     end
@@ -1393,6 +1421,8 @@ SlashCmdList.WILDRING = function(msg)
             local d = char.diag and char.diag[k]
             print(("|cffa8d39fWildring|r %s: %s"):format(k, d and ("%d updates, %d errors; last read %s at %s; last error %s"):format(d.runs, d.errors, tostring(d.last), tostring(d.at), tostring(d.lastError)) or "nothing yet"))
         end
+        local c = char.diag and char.diag.cd
+        print(("|cffa8d39fWildring|r cooldowns: %s"):format(c and ("%d button updates, %d errors; last error %s at %s; top spell's cooldown %s; swipe %s at %s"):format(c.runs, c.errors, tostring(c.lastError), tostring(c.errorAt), tostring(c.info), tostring(c.swipe), tostring(c.at)) or "nothing yet"))
     elseif msg == "minimap" then
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.minimap = not char.minimap
