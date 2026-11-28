@@ -121,6 +121,36 @@ def professions():
     save(im, "professions", 128)
 
 
+def menu():
+    """The moon's new face: a 2x2 of what it opens (map, bags, character, spellbook) on the token disc, so it
+    reads as "your things are in here" (28 Nov: the plain moon didn't say so)."""
+    s = 256
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((8, 8, s - 8, s - 8), fill=(24, 22, 52, 255))
+    d.ellipse((8, 8, s - 8, s - 8), outline=(214, 222, 240, 255), width=7)
+    for name, (x, y) in (("map", (52, 52)), ("bags", (132, 52)), ("character", (52, 132)), ("spellbook", (132, 132))):
+        g = Image.open(MOCK / f"{name}.png").convert("RGBA").resize((74, 74), Image.LANCZOS)
+        im.alpha_composite(g, (x - 2, y - 2))
+    save(im, "menu", 128)
+
+
+def keyring():
+    """The Key ring token: a key on the token disc."""
+    s = 256
+    c = s / 2
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((8, 8, s - 8, s - 8), fill=(24, 22, 52, 255))
+    d.ellipse((8, 8, s - 8, s - 8), outline=(214, 222, 240, 255), width=7)
+    gold = (236, 206, 120, 255)
+    d.ellipse((c - 76, c - 34, c - 8, c + 34), outline=gold, width=16)              # the bow
+    d.rectangle((c - 10, c - 8, c + 74, c + 8), fill=gold)                           # the shaft
+    d.rectangle((c + 40, c + 6, c + 52, c + 34), fill=gold)                          # the teeth
+    d.rectangle((c + 60, c + 6, c + 72, c + 26), fill=gold)
+    save(im, "keyring", 128)
+
+
 def extra_thorns():
     """Magic, disease and untyped thorns, each its own shape: a diamond spike, a knobbled one, a plain one."""
     s = 256
@@ -168,6 +198,8 @@ def main():
     extra_thorns()
     grey_leaves()
     professions()
+    menu()
+    keyring()
     for name in COPY:
         save(Image.open(MOCK / f"{name}.png").convert("RGBA"), name, 128)
     save(leaf_img(), "leaf", 64)

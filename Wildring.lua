@@ -67,6 +67,17 @@ for _, d in ipairs({ 24, -24, 48, -48, 72, -72 }) do
     INNER_ANGLES[#INNER_ANGLES + 1] = (360 - d) % 360
 end
 ns.INNER_ANGLES, ns.INNER_DR = INNER_ANGLES, INNER_DR
+-- The inner ring splits by role (28 Nov: "defensive/speed on one side, damage on the other"): damage on the
+-- left (Wrath's side), defence, control and speed on the right; each side's most used level with your eyes. A
+-- side that's full spills onto the other. Spells not named here count as damage.
+local INNER_LEFT = { 180, 156, 204, 132, 228, 108, 252 }
+local INNER_RIGHT = { 0, 24, 336, 48, 312, 72, 288 }
+local UTILITY = {
+    ["Prowl"] = true, ["Dash"] = true, ["Pounce"] = true, ["Cower"] = true, ["Faerie Fire (Feral)"] = true,
+    ["Demoralizing Roar"] = true, ["Bash"] = true, ["Growl"] = true, ["Enrage"] = true,
+    ["Challenging Roar"] = true, ["Feral Charge"] = true, ["Frenzied Regeneration"] = true,
+}
+ns.UTILITY = UTILITY
 -- Rank tiers: opacity in a fight, and size as a share of the screen's height.
 local function Tier(rank) return rank <= 2 and 1 or rank <= 6 and 2 or rank <= 10 and 3 or 4 end
 local OPACITY = { 0.8, 0.34, 0.2, 0.07 }
@@ -636,14 +647,18 @@ local function Layout()
         end)
         -- the spells on the ring, by rank; then each lower rank as a small satellite just outside its spell
         local rank, main, sats = 0, {}, {}
-        local inner, innerRank = f == "cat" or f == "bear", 0
+        local inner, iL, iR = f == "cat" or f == "bear", 0, 0
         for _, x in ipairs(found) do
             if not x.extra and rank < MAX then
                 rank = rank + 1
                 local ang, dr, tier = nil, 0, x.faint and 4 or Tier(rank)
-                if inner and x.e.main then               -- the form's own abilities: the inner ring
-                    innerRank = innerRank + 1
-                    ang, dr, tier = INNER_ANGLES[innerRank], INNER_DR, Tier(innerRank)
+                if inner and x.e.main then               -- the form's own abilities: the inner ring, by role
+                    local util = UTILITY[x.name] == true
+                    if (util and iR >= #INNER_RIGHT) or (not util and iL >= #INNER_LEFT) then util = not util end
+                    local n
+                    if util then iR = iR + 1 n = iR else iL = iL + 1 n = iL end
+                    ang = (util and INNER_RIGHT or INNER_LEFT)[n]
+                    dr, tier = INNER_DR, Tier(2 * n - 1)  -- each side's top is a top-two spell
                 else
                     ang = f ~= "caster" and casterAng[x.e] or nil
                     if ang == nil then                   -- the caster's own place, or the next free one
@@ -739,7 +754,7 @@ end
 -- The moon at the top: a secure click opens or closes the six tokens, in a fight too.
 local moon = CreateFrame("Button", "WildringMoon", header, "SecureHandlerClickTemplate")
 moon:SetSize(0.05 * 1080, 0.05 * 1080)
-moon.tex = Tex(moon, "moon")
+moon.tex = Tex(moon, "menu")          -- a 2x2 of what it opens: map, bags, character, spellbook
 moon.tex:SetAllPoints()
 moon:RegisterForClicks("AnyUp")
 local tokens = CreateFrame("Frame", "WildringTokens", moon, "SecureHandlerBaseTemplate")
@@ -894,7 +909,7 @@ local function SetupTokens()
             b:SetAttribute("type", "macro")
             b:SetAttribute("macrotext", tk[4] or "")
         end
-        local a = math.rad(200 + (i - 1) * 28)
+        local a = math.rad(196 + (i - 1) * 24)          -- eight tokens fanned under the moon
         b:SetSize(0.05 * H, 0.05 * H)
         b:ClearAllPoints()
         b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a) - 0.02 * H)

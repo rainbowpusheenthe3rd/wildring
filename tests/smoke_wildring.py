@@ -116,7 +116,7 @@ function UnregisterStateDriver(f, s) drivers[s] = nil end
 -- the action slots: what each holds, and the spells' names
 slots = {}
 spells = { [5176] = "Wrath", [8921] = "Moonfire", [2912] = "Starfire", [774] = "Rejuvenation", [8936] = "Regrowth",
-           [5185] = "Healing Touch", [339] = "Entangling Roots", [1126] = "Mark of the Wild", [467] = "Thorns", [5177] = "Wrath", [5178] = "Wrath", [1082] = "Claw", [1822] = "Rake" }
+           [5185] = "Healing Touch", [339] = "Entangling Roots", [1126] = "Mark of the Wild", [467] = "Thorns", [5177] = "Wrath", [5178] = "Wrath", [1082] = "Claw", [1822] = "Rake", [5215] = "Prowl" }
 C_ActionBar = {
   HasAction = function(a) return slots[a] ~= nil end,
   GetActionTexture = function(a) return "icon" .. a end,
@@ -338,7 +338,7 @@ def main():
     print("rest at the edges, a fight round you: the snippet and the glide agree; no secure move in combat")
 
     # cat form: its own ring. The main bar pages to 73-84 (Claw on ActionButton1, Rake on 2); casts in cat count for cat
-    lua.execute("combat = false slots[73], slots[74] = 1082, 1822 bonus = 1")
+    lua.execute("combat = false slots[73], slots[74], slots[75] = 1082, 1822, 5215 bonus = 1")
     for _ in range(5):
         fire(E, "UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 1822)
     assert G.WildringChar.formUses.cat["Rake"] == 5 and G.WildringChar.formUses.caster["Moonfire"] == 30
@@ -348,7 +348,9 @@ def main():
     ab2 = [b for b in btn if same(b.delegate, G.ActionButton2)][0]
     assert ab2.places.cat.name == "Rake" and ab2.places.cat.ang == 180, "Rake, cast most in cat, at eye level"
     assert ab2.places.cat.dr == ns.INNER_DR and ab1.places.cat.dr == ns.INNER_DR, "cat's own: the inner ring"
-    assert ab1.places.cat.name == "Claw" and ab1.places.cat.ang == 0
+    assert ab1.places.cat.name == "Claw" and ab1.places.cat.ang == 156, "damage on the left: Rake first, Claw next"
+    ab3 = [b for b in btn if same(b.delegate, G.ActionButton3)][0]
+    assert ab3.places.cat.name == "Prowl" and ab3.places.cat.ang == 0, "speed and defence on the right"
     assert ab1.places.caster.name == "Wrath" and ab2.places.caster.name == "Moonfire"
     rejuv = [b for b in btn if b.places and b.places.caster and b.places.caster.name == "Rejuvenation"][0]
     assert rejuv.places.cat.tier == 4 and rejuv.places.cat.rank > ab1.places.cat.rank, "caster spells: last and faintest in cat"
@@ -378,7 +380,7 @@ def main():
     assert abs(ab2.x - ns.At(180, ns.Closing())[0]) < 1e-6 and ab2.places.caster.ang == 180
     run_in(snippet, G.WildringHeader, "cat")
     assert abs(ab2.x - ns.At(180, ns.Closing(), ns.INNER_DR)[0]) < 1e-6
-    assert abs(ab1.x - ns.At(0, ns.Closing(), ns.INNER_DR)[0]) < 1e-6
+    assert abs(ab1.x - ns.At(156, ns.Closing(), ns.INNER_DR)[0]) < 1e-6
     for b in btn:
         b.protected = True
     G.WildringMoon.protected = True
