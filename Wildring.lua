@@ -434,10 +434,16 @@ local function Proxy(i)
     b:SetScript("OnReceiveDrag", function(self) ns.Drop(self) end)     -- drop a spell on the ring
     -- the key that presses it, just under its face; on a plain frame so it stays readable when the button is faint
     b.key = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.key:SetPoint("TOP", b.face, "BOTTOM", 0, -2)
+    -- (28 Nov: the rank number at the corner read as a key, so the key sits on the circle's bottom edge and the
+    -- rank is coloured gold, silver, bronze; both with a 1 px black shadow)
+    b.key:SetPoint("CENTER", b.face, "BOTTOM", 0, 1)
+    b.key:SetShadowColor(0, 0, 0, 1)
+    b.key:SetShadowOffset(1, -1)
     -- its rank, small, at the face's upper right: a spell's lower ranks sit beside it as satellites, each numbered
     b.rankText = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.rankText:SetPoint("CENTER", b.face, "TOPRIGHT", -2, -2)
+    b.rankText:SetShadowColor(0, 0, 0, 1)
+    b.rankText:SetShadowOffset(1, -1)
     b:HookScript("OnShow", function(self) self.key:Show() self.rankText:Show() end)
     -- the overlay isn't the button's child, so it goes with it by hand (28 Nov: a yellow ring stayed mid-screen)
     b:HookScript("OnHide", function(self) self.key:Hide() self.rankText:Hide() self.cdHost:Hide() end)
@@ -453,6 +459,9 @@ local FORM_OF_BONUS = { [0] = "caster", [1] = "cat", [2] = "cat", [3] = "bear", 
 ns.FORM_OFFSET = FORM_OFFSET
 local AWAY = 99999                                       -- where a button with no place in this form waits
 local SIDE_IF_USED = { cat = true, bear = true }         -- forms whose side-bar spells must earn a place
+-- a rank number's colour by its place among the spell's ranks on your bars: highest, next, the rest
+local MEDAL = { gold = { 1.00, 0.82, 0.22 }, silver = { 0.86, 0.88, 0.94 }, bronze = { 0.80, 0.50, 0.26 } }
+ns.MEDAL = MEDAL
 -- The combat state driver: "rest" out of combat, else the form (bonus bar 1 cat, 2 prowl, 3 bear, 4 moonkin).
 local COMBAT_STATES = "[nocombat] rest; [bonusbar:1] cat; [bonusbar:2] cat; [bonusbar:3] bear; [bonusbar:4] moonkin; caster"
 ns.COMBAT_STATES = COMBAT_STATES
@@ -542,11 +551,17 @@ local function Layout()
                     if f == "caster" then casterAng[x.e], taken[ang] = ang, true end
                     placed[x.e] = placed[x.e] or {}
                     local pl = { rank = rank, tier = x.faint and 4 or Tier(rank), ang = ang, dr = 0, name = x.name,
-                                 command = x.e.command, ghost = x.faint }
+                                 command = x.e.command, ghost = x.faint, medal = "gold" }
                     placed[x.e][f] = pl
                     if x.name then main[x.name] = pl end
                 end
             end
+        end
+        -- each spell's ranks as medals: its highest gold (the button on the ring), the next silver, the rest
+        -- bronze (28 Nov: Luke's three keys per spell, top rank, rank 2, rank 1)
+        local second = {}
+        for _, x in ipairs(found) do
+            if x.extra and x.name and (not second[x.name] or x.rankNum > second[x.name]) then second[x.name] = x.rankNum end
         end
         for _, x in ipairs(found) do
             local m = x.extra and main[x.name]
@@ -557,7 +572,8 @@ local function Layout()
                 -- apart (28 Nov, 00:17: side by side they sat on the beads and on each other)
                 placed[x.e] = placed[x.e] or {}
                 placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang, dr = -0.14 - 0.05 * (k - 1),
-                                   extra = true, name = x.name, command = x.e.command }
+                                   extra = true, name = x.name, command = x.e.command,
+                                   medal = x.rankNum == second[x.name] and "silver" or "bronze" }
             end
         end
     end
@@ -1304,6 +1320,8 @@ function ns.UpdateButton(b)
         if action then
             local r = ns.RankOf(action)
             if r or not InCombatLockdown() then b.rankText:SetText(r or "") end
+            local m = MEDAL[b.entry and b.entry.medal or "gold"]
+            b.rankText:SetTextColor(m[1], m[2], m[3])
         end
         if action then
             local tex = C_ActionBar and C_ActionBar.GetActionTexture and C_ActionBar.GetActionTexture(action)

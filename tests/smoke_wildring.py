@@ -221,6 +221,9 @@ def main():
     assert [round(b.entry.dr, 3) for b in sats] == [-0.14, -0.19], [b.entry.dr for b in sats]
     assert all(b.entry.dr < -0.08 - 0.03 for b in sats), "clear of the beads (at -0.08)"
     assert all(b.entry.rank == main_w.entry.rank for b in sats)
+    # ranks as medals: the top rank gold, the next silver, the lowest bronze
+    medal = {G.C_Spell.GetSpellSubtext(G.slots[b.delegate.action]): b.entry.medal for b in wraths}
+    assert medal == {"Rank 3": "gold", "Rank 2": "silver", "Rank 1": "bronze"}, medal
     assert all(b.alpha == 0 and b.key.alpha == 0 for b in sats), "lower ranks hidden until you hover"
     moon_b = [b for b in btn if not any(same(b, w) for w in wraths)][0]
     moon_b.scripts.OnEnter(moon_b)
