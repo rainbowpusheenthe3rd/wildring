@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-11-28)
 
 ### Added
 - Travel Form and Aquatic Form go on the bottom-right bar (its 9th and 10th buttons) by themselves once you know them, so the ring shows them with their Ctrl-wheel keys; only into empty slots, and they're in the druid's suggested set too.
