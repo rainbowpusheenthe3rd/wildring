@@ -119,7 +119,8 @@ C_ActionBar = {
   GetActionCooldown = function() return { startTime = 0, duration = 0 } end,
 }
 function GetActionInfo(a) if slots[a] then return "spell", slots[a] end end
-C_Spell = { GetSpellName = function(id) return spells[id] end }
+C_Spell = { GetSpellName = function(id) return spells[id] end,
+            GetSpellSubtext = function(id) return ({ [5176] = "Rank 3", [5177] = "Rank 2", [5178] = "Rank 1" })[id] end }
 bonus = 0
 function GetBonusBarOffset() return bonus end
 known = {}
@@ -133,7 +134,8 @@ for i = 1, 12 do
 end
 for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer",
                      "BagsBar", "CharacterMicroButton", "QuestLogMicroButton", "MainMenuMicroButton",
-                     "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer", "ObjectiveTrackerFrame" }) do
+                     "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer", "ObjectiveTrackerFrame",
+                     "TargetFrame" }) do
   local f = CreateFrame("Frame", n) f.parent = UIParent
 end
 -- auras
@@ -205,7 +207,12 @@ def main():
     btn = [G["WildringButton" + str(i)] for i in range(1, 10)]
     wraths = [b for b in btn if G.C_Spell.GetSpellName(G.slots[b.attrs["clickbutton"].action]) == "Wrath"]
     assert len(wraths) == 3 and sorted(b.entry.tier for b in wraths) == [1, 4, 4], "one place per spell; other ranks faintest"
-    assert [b.entry.rank for b in wraths if b.entry.tier == 4] == [8, 9]
+    sats = sorted((b for b in wraths if b.entry.extra), key=lambda b: b.entry.ang)
+    main_w = [b for b in wraths if not b.entry.extra][0]
+    assert main_w.entry.ang == 0 and sorted(b.entry.ang % 360 for b in sats) == [6, 354], [b.entry.ang for b in sats]
+    assert all(b.entry.dr == 0.07 and b.entry.rank == main_w.entry.rank for b in sats), "satellites just outside, same rank"
+    # rank numbers, read from the spell's own rank text
+    assert [b.rankText.text for b in sorted(wraths, key=lambda b: b.delegate.action)] == ["3", "2", "1"], [b.rankText.text for b in wraths]
     by_name = {}
     for b in btn:
         assert b.attrs["type"] == "click" and b.attrs["useOnKeyDown"] is False
@@ -256,9 +263,9 @@ def main():
     G.WildringMoon.protected = False
     run(snippet, G.WildringHeader, ns)
     for b in btn:
-        fx, fy = ns.At(b.entry.ang, 1)
+        fx, fy = ns.At(b.entry.ang, 1, b.entry.dr)
         assert abs(b.x - fx) < 1e-6 and abs(b.y - fy) < 1e-6, (b.entry.ang, b.x, fx)
-        assert abs(math.hypot(b.x, b.y) - 0.35 * H) < 1e-6
+        assert abs(math.hypot(b.x, b.y) - (0.35 + b.entry.dr) * H) < 1e-6      # satellites just outside the branch
     assert abs(G.WildringMoon.y - 0.35 * H) < 1e-6 and abs(G.WildringMoon.x) < 1e-6
     # and nothing insecure moves them in a fight
     for b in btn:
@@ -423,7 +430,7 @@ def main():
     assert G.WildringChar.opacity == 0.5
     assert abs(by_name["Moonfire"].alpha - 0.8 * 0.55 * 0.5) < 1e-6, by_name["Moonfire"].alpha
     G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 2)
-    assert abs(by_name["Moonfire"].alpha - 0.88) < 1e-6 and by_name["Healing Touch"].alpha <= 1
+    assert by_name["Moonfire"].alpha == 1 and by_name["Healing Touch"].alpha == 1, "200%: everything vivid"
     G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 1)
     # the minimap: parked by default; switched on in the panel it comes back translucent, full under the mouse
     mm = G.MinimapCluster
@@ -442,7 +449,16 @@ def main():
     G.SlashCmdList.WILDRING("minimap")
     assert G.WildringChar.minimap is False and same(mm.parent, parked), (G.WildringChar.minimap, lua.eval("combat"), list(G.printed.values())[-2:])
     G.SlashCmdList.WILDRING("minimap")
-    assert same(mm.parent, G.UIParent)    # the moon: a right-click opens the panel, never the tokens
+    assert same(mm.parent, G.UIParent)    # the fae-light wisp opens the same panel; the target frame sits at the top inside the ring
+    G.WildringPanel.Hide(G.WildringPanel)
+    assert G.WildringWisp.shown
+    G.WildringWisp.scripts.OnClick(G.WildringWisp)
+    assert G.WildringPanel.shown
+    G.WildringWisp.scripts.OnClick(G.WildringWisp)
+    assert not G.WildringPanel.shown
+    assert G.TargetFrame.x == 0 and abs(G.TargetFrame.y - 0.23 * 1080) < 1e-6
+
+    # the moon: a right-click opens the panel, never the tokens
     body = G.WildringMoon.attrs["_onclick"]
     clicked = lua.eval("function(body, self, button) assert(loadstring('local self, button = ...\\n' .. body))(self, button) end")
     G.WildringTokens.shown = False

@@ -22,6 +22,9 @@ Early and changing quickly: built to be played with and reshaped.
   edge, shaped by type (a hooked curse, a barbed poison); mouse over one for the details. Other buffs show while you
   hover.
 - **Health and power** as two thin lines of beads inside the branch.
+- **Ranks at a glance.** Each button shows its rank; a spell's lower ranks sit as small satellites beside it.
+- **Your HoTs and your target's DoTs, live in a fight**: Blizzard's own buff frame just under you, your target's frame at the top of the ring.
+- **A fae-light wisp** by the moon opens the settings: the ring's opacity (to 200%, fully vivid) and the minimap.
 - **The moon at the top** opens map, quests, bags, character, spellbook and the game menu, and closes after.
   Right-click it for the ring's opacity (20% to 200%) and the minimap switch: on for herbing and mining, it rests
   translucent (its own slider) and comes up full under the mouse.

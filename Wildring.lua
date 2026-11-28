@@ -237,6 +237,20 @@ local function ActionSpell(action)
 end
 ns.ActionSpell = ActionSpell
 
+--- The rank an action slot casts, as a number in text ("Rank 4" -> "4"); nil for a spell without ranks. In a
+-- fight the game may seal spell IDs (Manabloom, 9 Nov): then nil, and the label keeps what it showed.
+function ns.RankOf(action)
+    local ok, r = pcall(function()
+        local kind, id = GetActionInfo(action)
+        local spell = kind == "spell" and id or (kind == "macro" and ((GetMacroSpell and GetMacroSpell(id)) or id)) or nil
+        if not spell then return nil end
+        local sub = (C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(spell))
+            or (GetSpellSubtext and GetSpellSubtext(spell))
+        return sub and sub:match("(%d+)")
+    end)
+    return ok and r or nil
+end
+
 local OldHasAction = HasAction
 local function Filled(action)
     if not action then return false end
@@ -298,8 +312,11 @@ local function Proxy(i)
     -- the key that presses it, just under its face; on a plain frame so it stays readable when the button is faint
     b.key = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.key:SetPoint("TOP", b.face, "BOTTOM", 0, -2)
-    b:HookScript("OnShow", function(self) self.key:Show() end)
-    b:HookScript("OnHide", function(self) self.key:Hide() end)
+    -- its rank, small, at the face's upper right: a spell's lower ranks sit beside it as satellites, each numbered
+    b.rankText = ns.keyf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.rankText:SetPoint("CENTER", b.face, "TOPRIGHT", -2, -2)
+    b:HookScript("OnShow", function(self) self.key:Show() self.rankText:Show() end)
+    b:HookScript("OnHide", function(self) self.key:Hide() self.rankText:Hide() end)
     b:Hide()
     return b
 end
@@ -372,11 +389,28 @@ local function Layout()
             if a.uses ~= b.uses then return a.uses > b.uses end
             return a.order < b.order
         end)
-        for rank = 1, math.min(#found, MAX) do
-            local x = found[rank]
-            placed[x.e] = placed[x.e] or {}
-            placed[x.e][f] = { rank = rank, tier = x.extra and 4 or Tier(rank), ang = ANGLES[rank], extra = x.extra,
-                               name = x.name, command = x.e.command }
+        -- the spells on the ring, by rank; then each lower rank as a small satellite just outside its spell
+        local rank, main, sats = 0, {}, {}
+        for _, x in ipairs(found) do
+            if not x.extra and rank < MAX then
+                rank = rank + 1
+                placed[x.e] = placed[x.e] or {}
+                local pl = { rank = rank, tier = Tier(rank), ang = ANGLES[rank], dr = 0, name = x.name,
+                             command = x.e.command }
+                placed[x.e][f] = pl
+                if x.name then main[x.name] = pl end
+            end
+        end
+        for _, x in ipairs(found) do
+            local m = x.extra and main[x.name]
+            if m then
+                sats[x.name] = (sats[x.name] or 0) + 1
+                local k = sats[x.name]
+                local side = k % 2 == 1 and -1 or 1                  -- alternate either side, then further out
+                placed[x.e] = placed[x.e] or {}
+                placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang + side * 6 * math.ceil(k / 2), dr = 0.07,
+                                   extra = true, name = x.name, command = x.e.command }
+            end
         end
     end
     wipe(entries)
@@ -392,7 +426,7 @@ local function Layout()
             for f in pairs(FORM_OFFSET) do
                 local pl = b.places[f]
                 local fx, fy = AWAY, AWAY
-                if pl then fx, fy = At(pl.ang, 1) end
+                if pl then fx, fy = At(pl.ang, 1, pl.dr) end
                 b:SetAttribute("fx-" .. f, fx)
                 b:SetAttribute("fy-" .. f, fy)
             end
@@ -452,6 +486,35 @@ moon:SetScript("OnEnter", function(self)
     GameTooltip:Show()
 end)
 moon:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+
+-- The fae-light wisp beside the moon: the ring's own settings (opacity, the minimap). Not secure: it only opens a
+-- panel, so it can drift and glow in a fight too.
+local wisp = CreateFrame("Button", "WildringWisp", UIParent)
+wisp:SetFrameStrata("MEDIUM")
+wisp.halo = Tex(wisp, "glow", "ARTWORK")
+wisp.halo:SetAllPoints()
+wisp.halo:SetBlendMode("ADD")
+wisp.halo:SetVertexColor(0.62, 1.0, 0.78)
+wisp.core = Tex(wisp, "dot", "OVERLAY")
+wisp.core:SetPoint("CENTER")
+wisp.core:SetBlendMode("ADD")
+wisp.core:SetVertexColor(0.85, 1.0, 0.9)
+wisp:RegisterForClicks("AnyUp")
+wisp:SetScript("OnClick", function() ns.TogglePanel() end)
+wisp:SetScript("OnEnter", function(self)
+    ns.Hover()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Fae light")
+    GameTooltip:AddLine("The ring's opacity, and the minimap", 1, 1, 1)
+    GameTooltip:Show()
+end)
+wisp:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+wisp:SetScript("OnUpdate", function(self, dt)                -- a slow breath of light
+    self.phase = (self.phase or 0) + dt
+    self.core:SetAlpha(0.7 + 0.3 * math.sin(self.phase * 1.7))
+end)
+wisp:Hide()
+ns.wisp = wisp
 
 -- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line.
 local TOKENS = {
@@ -548,7 +611,7 @@ local function Place(k)
         for _, b in ipairs(proxies) do
             if b.entry then
                 b:ClearAllPoints()
-                b:SetPoint("CENTER", header, "CENTER", At(b.entry.ang, k))
+                b:SetPoint("CENTER", header, "CENTER", At(b.entry.ang, k, b.entry.dr))
             elseif b.places then
                 b:ClearAllPoints()
                 b:SetPoint("CENTER", header, "CENTER", AWAY, AWAY)      -- no place in this form
@@ -557,6 +620,12 @@ local function Place(k)
         moon:ClearAllPoints()
         moon:SetPoint("CENTER", header, "CENTER", At(k > 0.5 and 90 or 88, k))
     end
+    -- the wisp floats just above and left of the moon
+    local wx, wy = At(k > 0.5 and 90 or 88, k, 0.06)
+    wisp:SetSize(0.04 * H, 0.04 * H)
+    wisp.core:SetSize(0.014 * H, 0.014 * H)
+    wisp:ClearAllPoints()
+    wisp:SetPoint("CENTER", UIParent, "CENTER", wx - 0.035 * H, wy)
     for _, arc in pairs(arcs) do
         for i = 1, ARC_N do
             local ang = arc.from + (arc.to - arc.from) * (i - 1) / (ARC_N - 1)
@@ -575,7 +644,13 @@ ns.Place = Place
 
 --- Opacity of everything for the current blend, hover and bloom.
 --- The ring's opacity slider (WildringChar.opacity, 20% to 200%) scales every resting opacity; hover is always full.
-local function Op(a) return math.min(1, a * ((char and char.opacity) or 1)) end
+-- Below 100% it scales down; above, it blends toward full, so 200% is the moused-over look all the time (28 Nov:
+-- at 200% each part was capped on its own and the ring only came vivid under the mouse).
+local function Op(a)
+    local o = (char and char.opacity) or 1
+    if o <= 1 then return a * o end
+    return a + (1 - a) * math.min(1, o - 1)
+end
 ns.Op = Op
 
 function ns.Refresh()
@@ -585,9 +660,11 @@ function ns.Refresh()
             local a = hovering and 1 or Op(OPACITY[b.entry.tier] * rest)
             b:SetAlpha(a)
             b.key:SetAlpha(hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
+            b.rankText:SetAlpha(hovering and 1 or math.max(a, Op(0.45)))
         elseif b.places then
             b:SetAlpha(0)
             b.key:SetAlpha(0)
+            b.rankText:SetAlpha(0)
         end
     end
     for i = 1, 2 do
@@ -595,6 +672,7 @@ function ns.Refresh()
         blooms[i]:SetAlpha(Op((1 - t) * 0.75))
     end
     moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, t)))
+    wisp:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, t)))
     living:SetAlpha(hovering and 1 or Op(1))
     for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
     ns.SyncCancels()
@@ -866,6 +944,10 @@ function ns.UpdateButton(b)
         local action = d and d.action
         if b.command then b.key:SetText(Short((GetBindingKey(b.command)))) end
         if action then
+            local r = ns.RankOf(action)
+            if r or not InCombatLockdown() then b.rankText:SetText(r or "") end
+        end
+        if action then
             local tex = C_ActionBar and C_ActionBar.GetActionTexture and C_ActionBar.GetActionTexture(action)
                 or (GetActionTexture and GetActionTexture(action))
             -- a macro with no icon of its own (the red question mark) shows the spell it casts
@@ -930,6 +1012,7 @@ function ns.Set(on)
         header:Show()
         art:Show()
         ns.keyf:Show()
+        wisp:Show()
         ns.XpFade(true)
         ns.Minimap()
         ns.AuraFrames(true)
@@ -948,6 +1031,7 @@ function ns.Set(on)
         header:Hide()
         art:Hide()
         ns.keyf:Hide()
+        wisp:Hide()
         ns.XpFade(false)
         ns.Minimap()
         ns.AuraFrames(false)
@@ -987,7 +1071,9 @@ end
 -- flowers and thorns hold still in a fight; Blizzard's frames don't, and collapsed they show the short buffs
 -- (your HoTs, procs) and fold the long ones away. Placed out of combat only; held there if Edit Mode moves them;
 -- switching off puts back the points they had.
-local AURA_AT = { BuffFrame = -0.19, DebuffFrame = -0.26 }      -- below the centre, as shares of the height
+-- Your target's frame too, at the top inside the ring, for your DoTs on it (28 Nov), which only Blizzard's frame
+-- can show live in a fight. Offsets from the centre, as shares of the height.
+local AURA_AT = { BuffFrame = -0.19, DebuffFrame = -0.26, TargetFrame = 0.23 }
 local auraHome, auraHooked, auraPlacing = {}, {}, false
 local function PlaceAura(f, dy)
     auraPlacing = true
