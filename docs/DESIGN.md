@@ -68,7 +68,7 @@ own buttons stay underneath, so every key you've bound keeps working.
 
 ## 4. A setup helper, for every class
 
-In the wisp's panel: **Set up my keys**. Out of combat only. Five steps:
+In the bellflower's panel: **Set up my keys**. Out of combat only. Five steps:
 
 1. **Read** your class, forms or stances, known spells and ranks, what's on your bars, your binds, and how often you
    cast each spell (Wildring already counts per form).

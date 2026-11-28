@@ -90,11 +90,11 @@ local GLIDE = 0.4             -- seconds to close or open
 
 -- The ring's shape, as shares of the screen's height: one ring in a fight, two crescents at rest.
 -- In a fight the ring closes to RFight() (WildringChar.fightR): 0.42 by default (28 Nov: at 0.35 it came in so
--- far it felt suffocating), with a slider in the wisp's panel.
+-- far it felt suffocating), with a slider in the bellflower's panel.
 local R_FIGHT, R_REST, EDGE = 0.42, 0.28, 0.04
 -- The ring's height: its centre above (+) or below (-) the screen's, as a share of the height. A little below by
 -- default (28 Nov: with the minimap on, it and Homeland's wreath sat over the top of the right crescent); the
--- wisp's panel has a slider (WildringChar.lift).
+-- bellflower's panel has a slider (WildringChar.lift).
 local LIFT_DEFAULT = -0.06
 -- Your unit (head, numbers, buffs) sits this far left of centre, as a share of the height (28 Nov: "inline and
 -- not a million miles away from the healthbar"; in a fight the health beads are at about -0.27).
@@ -117,10 +117,23 @@ local char                    -- WildringChar: on/off and how often you cast eac
 local function Lift() return (char and char.lift) or LIFT_DEFAULT end
 local function RFight() return (char and char.fightR) or R_FIGHT end
 -- How far the crescents close in a fight: 0 stays at the edges, 1 is the full circle. Half by default (28 Nov:
--- "move the ring in about half way; the circle is nice but too claustrophobic"); slider in the wisp's panel.
+-- "move the ring in about half way; the circle is nice but too claustrophobic"); slider in the bellflower's panel.
 local CLOSING_DEFAULT = 0.5
 local function Closing() return (char and char.closing) or CLOSING_DEFAULT end
 ns.Closing = Closing
+-- How strongly the resting ring shows, one setting out of combat and one in combat (WildringChar.opRest and
+-- .opFight, 10% to 100%; 28 Nov: Luke wanted fight and rest opacity "more clearly" controlled). 100% is the
+-- moused-over look all the time; 50% is Wildring's own look for that state. The mouse always brings it to full.
+local OP_DEFAULT, OP_MIN = 0.5, 0.1
+--- The opacity setting for a state, 0.1 to 1.
+-- Args:
+--   state: "fight" or "rest".
+local function OpSetting(state)
+    local v = char and (state == "fight" and char.opFight or char.opRest)
+    return v or OP_DEFAULT
+end
+ns.OpSetting = OpSetting
+local opNow = 1               -- the opacity scale in force now (0.2 to 2): the two settings blended by the glide
 --- Where your unit (head, numbers, buffs) sits: from the screen's centre, in shares of the height. Shift-drag
 -- the head to move it (WildringChar.unitPos); by default just left of you at the ring's height.
 function ns.UnitPos()
@@ -205,7 +218,7 @@ ns.arcs = arcs
 -- can't touch them (Forever's API docs: UnitHealth SecretReturns; UnitPower SecretWhenUnitPowerRestricted; in game
 -- 27 Nov the beads never moved). So each bead gets a step curve, and the game evaluates it on the sealed share:
 -- UnitHealthPercent / UnitPowerPercent(..., curve) hands back the bead's opacity, which SetAlpha accepts sealed.
--- The addon never sees the number. Rebuilt when the opacity slider moves.
+-- The addon never sees the number. Rebuilt when the opacity in force changes (a slider, or going into a fight).
 local curves, curvesAt
 
 -- Health by how much is left: red when nearly gone, amber, yellow, light green, dark green when full (28 Nov:
@@ -248,7 +261,7 @@ local function Step(at, below, above)
     return c
 end
 local function Curves()
-    local op = (char and char.opacity) or 1
+    local op = math.floor(opNow * 20 + 0.5) / 20          -- in steps of 5%, so a glide rebuilds them only a few times
     if curves and curvesAt == op then return curves end
     curves, curvesAt = { solid = {}, hollow = {} }, op
     for i = 1, ARC_N do
@@ -786,39 +799,42 @@ moon:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Wildring")
     GameTooltip:AddLine("Map, quests, bags, character, spellbook, game menu", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: the ring's opacity", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Right-click: opacity in and out of combat, and more", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 moon:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
 
--- The fae-light wisp beside the moon: the ring's own settings (opacity, the minimap). Not secure: it only opens a
--- panel, so it can drift and glow in a fight too.
-local wisp = CreateFrame("Button", "WildringWisp", UIParent)
-wisp:SetFrameStrata("MEDIUM")
-wisp.halo = Tex(wisp, "glow", "ARTWORK")
-wisp.halo:SetAllPoints()
-wisp.halo:SetBlendMode("ADD")
-wisp.halo:SetVertexColor(0.62, 1.0, 0.78)
-wisp.core = Tex(wisp, "dot", "OVERLAY")
-wisp.core:SetPoint("CENTER")
-wisp.core:SetBlendMode("ADD")
-wisp.core:SetVertexColor(0.85, 1.0, 0.9)
-wisp:RegisterForClicks("AnyUp")
-wisp:SetScript("OnClick", function() ns.TogglePanel() end)
-wisp:SetScript("OnEnter", function(self)
+-- The bellflower beside the moon: the ring's own settings (opacity, the minimap). A nodding bell hanging off the
+-- branch on a short stem, its mouth glowing a soft blue-green like foxfire (28 Nov: Luke, "a bellflower hanging off
+-- the wreath glowing with bioluminescence"; it was a floating fae-light wisp). The texture's top centre is the
+-- stem's end, pinned to the branch. Not secure: it only opens a panel, so it can move and glow in a fight too.
+local bell = CreateFrame("Button", "WildringBell", UIParent)
+bell:SetFrameStrata("MEDIUM")
+bell.halo = Tex(bell, "bell_glow", "BACKGROUND")          -- the light, on the same canvas as the bell
+bell.halo:SetAllPoints()
+bell.halo:SetBlendMode("ADD")
+bell.halo:SetVertexColor(0.45, 0.95, 0.85)
+bell.tex = Tex(bell, "bellflower", "ARTWORK")
+bell.tex:SetAllPoints()
+bell:RegisterForClicks("AnyUp")
+bell:SetScript("OnClick", function() ns.TogglePanel() end)
+bell:SetScript("OnEnter", function(self)
     ns.Hover()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Fae light")
-    GameTooltip:AddLine("The ring's opacity, and the minimap", 1, 1, 1)
+    GameTooltip:SetText("Bellflower")
+    GameTooltip:AddLine("The ring's opacity in and out of combat, and the minimap", 1, 1, 1)
     GameTooltip:Show()
 end)
-wisp:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
-wisp:SetScript("OnUpdate", function(self, dt)                -- a slow breath of light
+bell:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+bell:SetScript("OnUpdate", function(self, dt)                -- a slow glow, about seven seconds a breath
     self.phase = (self.phase or 0) + dt
-    self.core:SetAlpha(0.7 + 0.3 * math.sin(self.phase * 1.7))
+    self.halo:SetAlpha(0.55 + 0.3 * math.sin(self.phase * 0.9))
 end)
-wisp:Hide()
-ns.wisp = wisp
+bell:Hide()
+ns.bell = bell
+--- Where on the branch the bell's stem starts, in degrees, for blend k: 10 degrees right of the moon on its
+-- crescent at rest, 10 left of it once the ring has closed (the moon sits at 88 and 90).
+function ns.BellAng(k) return k > 0.5 and 100 or 78 end
 
 -- Your head: the portrait from your own frame (which is parked), round, with your level, at the bottom inside the
 -- ring (28 Nov: "keep the doll head somewhere"). Mouse over it for your tooltip.
@@ -991,12 +1007,12 @@ local function Place(k)
     arcs.health.value:SetPoint("BOTTOMLEFT", head, "RIGHT", 6, 1)
     arcs.power.value:ClearAllPoints()
     arcs.power.value:SetPoint("TOPLEFT", head, "RIGHT", 6, -1)
-    -- the wisp floats just above and left of the moon
-    local wx, wy = At(k > 0.5 and 90 or 88, k, -0.05)     -- just inside, below the moon: clear of the minimap
-    wisp:SetSize(0.04 * H, 0.04 * H)
-    wisp.core:SetSize(0.014 * H, 0.014 * H)
-    wisp:ClearAllPoints()
-    wisp:SetPoint("CENTER", UIParent, "CENTER", wx - 0.035 * H, wy)
+    -- the bellflower hangs off the branch beside the moon, inward (below it, at the top of the ring): on the moon's
+    -- own crescent at rest, left of the moon once the ring has closed
+    local bx, by = At(ns.BellAng(k), k)
+    bell:SetSize(0.06 * H, 0.06 * H)
+    bell:ClearAllPoints()
+    bell:SetPoint("TOP", UIParent, "CENTER", bx, by)
     for _, arc in pairs(arcs) do
         for i = 1, ARC_N do
             local ang = arc.from + (arc.to - arc.from) * (i - 1) / (ARC_N - 1)
@@ -1016,16 +1032,47 @@ local function Place(k)
 end
 ns.Place = Place
 
---- Opacity of everything for the current blend, hover and bloom.
---- The ring's opacity slider (WildringChar.opacity, 20% to 200%) scales every resting opacity; hover is always full.
--- Below 100% it scales down; above, it blends toward full, so 200% is the moused-over look all the time (28 Nov:
--- at 200% each part was capped on its own and the ring only came vivid under the mouse).
+--- Brings older saved settings forward. The one "ring's opacity" (WildringChar.opacity, a scale of 0.2 to 2 used
+-- in and out of combat) becomes the same value on both new sliders, at half (they run 10% to 100%, where the old
+-- 100% is now 50%), so the ring looks exactly as it did until a slider moves.
+-- Args:
+--   c: WildringChar.
+function ns.Migrate(c)
+    if c.opacity ~= nil then
+        local s = math.max(OP_MIN, math.min(1, c.opacity / 2))
+        if c.opRest == nil then c.opRest = s end
+        if c.opFight == nil then c.opFight = s end
+        c.opacity = nil
+    end
+end
+
+--- A resting opacity, scaled by the setting in force (opNow, twice the slider's share: 0.2 to 2); hover is always
+-- full. Below 1 it scales down; above, it blends toward full, so a slider at 100% is the moused-over look all the
+-- time (28 Nov: capping each part on its own left the ring vivid only under the mouse).
 local function Op(a)
-    local o = (char and char.opacity) or 1
+    local o = opNow
     if o <= 1 then return a * o end
     return a + (1 - a) * math.min(1, o - 1)
 end
 ns.Op = Op
+
+--- Shows one state's look for two seconds while its slider moves, whatever state you're in: dragging "In combat"
+-- out of a fight shows the combat look, and the other way round. Opacity only; nothing moves.
+-- Args:
+--   state: "fight" or "rest".
+function ns.PreviewOpacity(state)
+    local till = GetTime() + 2
+    ns.preview = { state = state, till = till }
+    ns.Refresh()
+    ns.UpdateArcs()
+    C_Timer.After(2.05, function()
+        if ns.preview and ns.preview.till == till then
+            ns.preview = nil
+            ns.Refresh()
+            ns.UpdateArcs()
+        end
+    end)
+end
 
 --- A button's key and rank labels: hidden outright when they shouldn't show, not just faded (28 Nov: the keys of
 -- hidden lower ranks, c2 c3 s4 0, kept floating mid-screen); also checked from UpdateButton.
@@ -1050,6 +1097,10 @@ end
 
 function ns.Refresh()
     local fight = math.min(1, t / math.max(0.01, Closing()))   -- 0 at rest, 1 once closed for a fight
+    -- a ring set never to close still takes the combat look in a fight
+    if Closing() < 0.01 then fight = InCombatLockdown() and 1 or 0 end
+    if ns.preview then fight = ns.preview.state == "fight" and 1 or 0 end   -- a slider's preview
+    opNow = 2 * lerp(OpSetting("rest"), OpSetting("fight"), fight)
     local rest = lerp(REST, 1, fight)
     for _, b in ipairs(proxies) do
         if b.entry then
@@ -1074,7 +1125,7 @@ function ns.Refresh()
         blooms[i]:SetAlpha(Op((1 - fight) * 0.75))
     end
     moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, fight)))
-    wisp:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
+    bell:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
     living:SetAlpha(hovering and 1 or Op(1))
     for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
     for _, f in ipairs(ns.echoes or {}) do f:SetAlpha(hovering and 1 or Op(0.4)) end
@@ -1103,7 +1154,7 @@ glider:SetScript("OnUpdate", function(self, dt)
     t = goal > t and math.min(goal, t + step) or math.max(goal, t - step)
     Place(t)
     ns.Refresh()
-    if t == goal then self:Hide() end
+    if t == goal then self:Hide() ns.UpdateArcs() end      -- the beads take the new state's opacity too
 end)
 local function GlideTo(k)
     goal = k
@@ -1566,7 +1617,7 @@ function ns.Set(on)
         header:Show()
         art:Show()
         ns.keyf:Show()
-        wisp:Show()
+        bell:Show()
         head:Show()
         ns.UpdateHead()
         ns.XpFade(true)
@@ -1578,6 +1629,7 @@ function ns.Set(on)
         RegisterStateDriver(header, "combat", COMBAT_STATES)
         t = UnitAffectingCombat("player") and Closing() or 0
         goal = t
+        opNow = 2 * OpSetting(t > 0 and "fight" or "rest")    -- before the beads are drawn
         Place(t)
         ns.ScanAuras()
         ns.UpdateArcs()
@@ -1588,7 +1640,7 @@ function ns.Set(on)
         header:Hide()
         art:Hide()
         ns.keyf:Hide()
-        wisp:Hide()
+        bell:Hide()
         head:Hide()
         ns.XpFade(false)
         ns.Minimap()
@@ -1770,11 +1822,19 @@ function ns.TogglePanel()
             y = y - 26
             return b
         end
-        panel.slider = Slider("The ring's opacity", 0.2, 2, function() return char.opacity or 1 end, function(v)
-            char.opacity = v
-            ns.Refresh()
-            ns.UpdateArcs()
-        end)
+        -- the ring's opacity: one slider out of combat, one in combat, each previewing its own look as it moves
+        local opHead = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        opHead:SetPoint("TOPLEFT", 12, y)
+        opHead:SetText("Ring opacity (100% = as under the mouse)")
+        y = y - 20
+        local function OpSlider(label, key, state)
+            return Slider(label, OP_MIN, 1, function() return OpSetting(state) end, function(v)
+                char[key] = v
+                ns.PreviewOpacity(state)
+            end)
+        end
+        panel.restSlider = OpSlider("Out of combat", "opRest", "rest")
+        panel.combatSlider = OpSlider("In combat", "opFight", "fight")
         panel.minimap = Toggle("Minimap (for herbs and ore)", function() return char.minimap end, function(v)
             if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
             char.minimap = v
@@ -1792,8 +1852,9 @@ function ns.TogglePanel()
             ns.AuraFrames(true)                          -- your buffs move with your unit
             ns.Refresh()
         end, 0.01)
-        -- how far the crescents close in a fight: 0% stays at the edges, 100% the full circle (out of combat)
-        panel.fightSlider = Slider("Ring in a fight", 0, 1, function() return Closing() end, function(v)
+        -- how far the crescents close in a fight: 0% stays at the edges, 100% the full circle (out of combat).
+        -- Its shape, not its opacity (28 Nov: "Ring in a fight" read as if it were the combat opacity).
+        panel.fightSlider = Slider("How far it closes in combat", 0, 1, function() return Closing() end, function(v)
             if InCombatLockdown() then return end
             char.closing = v
             Layout()
@@ -1907,6 +1968,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         WildringChar = WildringChar or {}
         char = WildringChar
         char.uses = char.uses or {}
+        ns.Migrate(char)
         ns.char = char
         return
     end
@@ -2280,7 +2342,7 @@ end
 
 ----------------------------------------------------------------------------------- arranging keys and spells
 -- 28 Nov: "do need to be able to re-arrange keybinds, so some UI changes to allow for that and assisted setup",
--- and "be nice if players could easily get to sensible sets of abilities". Arrange mode (the wisp's panel, or
+-- and "be nice if players could easily get to sensible sets of abilities". Arrange mode (the bellflower's panel, or
 -- /wildring keys), out of combat only:
 --   * every spell on the ring shows at full strength, its lower ranks out, and clicking casts nothing;
 --   * hover a spell and press a key, with any modifiers (or Mouse 3, 4, 5): that key now casts it. Its old key

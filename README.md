@@ -24,9 +24,10 @@ Early and changing quickly: built to be played with and reshaped.
 - **Health and power** as two thin lines of beads inside the branch.
 - **Ranks at a glance.** Each button shows its rank; a spell's lower ranks sit as small satellites beside it.
 - **Your HoTs and your target's DoTs, live in a fight**: Blizzard's own buff frame just under you, your target's frame at the top of the ring.
-- **A fae-light wisp** by the moon opens the settings: the ring's opacity (to 200%, fully vivid) and the minimap.
+- **A glowing bellflower** hangs off the branch by the moon and opens the settings: the ring's opacity out of
+  combat and in combat (each 10% to 100%, 100% fully vivid; moving one shows that look) and the minimap.
 - **The moon at the top** opens map, quests, bags, character, spellbook and the game menu, and closes after.
-  Right-click it for the ring's opacity (20% to 200%) and the minimap switch: on for herbing and mining, it rests
+  Right-click it for the same settings, among them the minimap switch: on for herbing and mining, it rests
   translucent (its own slider) and comes up full under the mouse.
 - **The XP bar stays**, faint until the mouse is over it.
 - **One switch back.** `/wildring` swaps between this and the default interface (or bind a key: Key Bindings,

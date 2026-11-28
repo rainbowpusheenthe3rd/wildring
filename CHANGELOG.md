@@ -4,16 +4,17 @@
 
 ### Added
 - Ranks you can read: each button shows its rank number, and a spell's lower ranks sit as small satellites just outside it (same keys) instead of at the ring's end.
-- A fae-light wisp beside the moon opens the panel (opacity, minimap); the moon's right-click still does.
+- A bellflower hangs off the branch beside the moon on a short curved stem, its bell glowing a soft blue-green with a slow pulse; it opens the panel (opacity, minimap), as the moon's right-click still does. It replaces the floating fae-light wisp.
 - Your target's frame sits at the top inside the ring, so your DoTs on it show live in a fight.
 - A Minimap switch (right-click the moon, or /wildring minimap): the minimap comes back for herbing and mining, translucent at rest (its own slider, 20% to 100%) and full under the mouse. Off by default.
 - Each button shows the key bound to it.
 - The quest tracker is parked too; the moon's Quests token brings it back.
 - The XP bar stays, faint (20%) until the mouse is over it.
-- The ring's opacity: a slider from 20% to 200% (right-click the moon, or /wildring options).
+- The ring's opacity, one slider out of combat and one in combat (right-click the moon, the bellflower, or /wildring options): each 10% to 100%, where 100% is the moused-over look all the time and 50% (the default) is Wildring's own look for that state. Moving a slider shows that state's look for two seconds, so you can set the combat look out of a fight. The mouse still brings the ring to full. Per character; a saved single opacity carries over to both sliders, so nothing changes until you move one.
 
 ### Fixed
-- The opacity slider above 100% blends toward full: 200% is the moused-over look all the time (before, each part was capped on its own and only the mouse made the ring vivid).
+- Opacity above Wildring's own look blends toward full, so 100% on either slider is the moused-over look all the time (before, each part was capped on its own and only the mouse made the ring vivid).
+- "Ring in a fight", which set how far the ring closes, read as a combat opacity: it is now "How far it closes in combat".
 - Each form has its own ring. Casts are counted per form; in cat, bear and moonkin the main bar's form page is ranked by what you cast in that form, and side-bar spells take a place in cat and bear only once you've cast them there. Shifting in a fight moves to the form's places through the secure state driver; buttons with no place in a form go clear and out of the way.
 - Your HoTs (Regrowth, Rejuvenation) and other short buffs and debuffs, visible in a fight: Blizzard's own buff and debuff frames come back, just under you inside the ring. This client refuses aura reads from addons in combat, so Wildring's own leaves, flowers and thorns hold still there; Blizzard's frames don't. Switching off puts them back where Edit Mode had them.
 - Cooldowns, the global cooldown included, show on the ring: applied through Blizzard's own ActionButton_ApplyCooldown with the info whole, as its buttons do; one button failing no longer stops the others updating.

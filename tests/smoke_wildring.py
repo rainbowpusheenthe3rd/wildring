@@ -559,12 +559,49 @@ def main():
     xp.over = False
     G.SlashCmdList.WILDRING("options")
     assert G.WildringPanel.shown
-    G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 0.5)
-    assert G.WildringChar.opacity == 0.5
-    assert abs(by_name["Moonfire"].alpha - 0.8 * 0.55 * 0.5) < 1e-6, by_name["Moonfire"].alpha
-    G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 2)
-    assert by_name["Moonfire"].alpha == 1 and by_name["Healing Touch"].alpha == 1, "200%: everything vivid"
-    G.WildringPanel.slider.SetValue(G.WildringPanel.slider, 1)
+    P = G.WildringPanel
+    mf = lambda: by_name["Moonfire"].alpha
+    # two opacity sliders, out of combat and in combat, each 10% to 100% (100% = the moused-over look); both 50%
+    # by default, Wildring's own look for that state
+    assert abs(ns.OpSetting("rest") - 0.5) < 1e-9 and abs(ns.OpSetting("fight") - 0.5) < 1e-9
+    assert abs(mf() - 0.8 * 0.55) < 1e-6, mf()
+    P.restSlider.SetValue(P.restSlider, 0.25)
+    assert abs(G.WildringChar.opRest - 0.25) < 1e-9 and G.WildringChar.opFight is None, "one state at a time"
+    assert abs(mf() - 0.8 * 0.55 * 0.5) < 1e-6, mf()
+    P.restSlider.SetValue(P.restSlider, 1)
+    assert mf() == 1 and by_name["Healing Touch"].alpha == 1, "100%: everything vivid"
+    P.restSlider.SetValue(P.restSlider, 0.5)
+    lua.execute("advance(2.1)")
+    # In combat, moved out of a fight: the combat look for two seconds (opacity only, nothing moves), then rest's
+    x0 = by_name["Moonfire"].x
+    P.combatSlider.SetValue(P.combatSlider, 0.2)
+    assert abs(G.WildringChar.opFight - 0.2) < 1e-9 and abs(G.WildringChar.opRest - 0.5) < 1e-9
+    assert abs(mf() - 0.8 * 0.4) < 1e-6, ("the combat look while it moves", mf())
+    assert by_name["Moonfire"].x == x0, "a preview moves nothing"
+    lua.execute("advance(2.1)")
+    assert abs(mf() - 0.8 * 0.55) < 1e-6, ("back to the resting look", mf())
+    # a real fight uses the In combat setting, and the end of it the Out of combat one again
+    P.Hide(P)
+    lua.execute("combat = true")
+    fire(E, "PLAYER_REGEN_DISABLED")
+    tick(12)
+    assert abs(mf() - 0.8 * 0.4) < 1e-6, ("in a fight: In combat's 20%", mf())
+    lua.execute("combat = false")
+    fire(E, "PLAYER_REGEN_ENABLED")
+    lua.execute("advance(3.1)")
+    tick(12)
+    assert abs(mf() - 0.8 * 0.55) < 1e-6, ("after it: Out of combat's 50%", mf())
+    lua.execute("WildringChar.opFight = nil")
+    ns.Refresh()
+    # older saves: the one "ring's opacity" (a scale to 200%) becomes both sliders at half, so nothing jumps
+    old = lua.eval("{ opacity = 1.4 }")
+    ns.Migrate(old)
+    assert old.opacity is None and abs(old.opRest - 0.7) < 1e-9 and abs(old.opFight - 0.7) < 1e-9
+    old = lua.eval("{ opacity = 0.2, opFight = 0.9 }")
+    ns.Migrate(old)
+    assert abs(old.opRest - 0.1) < 1e-9 and old.opFight == 0.9, "a new setting already there is kept"
+    G.SlashCmdList.WILDRING("options")
+    assert P.shown
     # the minimap: parked by default; switched on in the panel it comes back translucent, full under the mouse
     mm = G.MinimapCluster
     assert same(mm.parent, parked)
@@ -582,12 +619,29 @@ def main():
     G.SlashCmdList.WILDRING("minimap")
     assert G.WildringChar.minimap is False and same(mm.parent, parked), (G.WildringChar.minimap, lua.eval("combat"), list(G.printed.values())[-2:])
     G.SlashCmdList.WILDRING("minimap")
-    assert same(mm.parent, G.UIParent)    # the fae-light wisp opens the same panel; the target frame sits at the top inside the ring
+    assert same(mm.parent, G.UIParent)    # the bellflower opens the same panel; the target frame sits at the top inside the ring
     G.WildringPanel.Hide(G.WildringPanel)
-    assert G.WildringWisp.shown
-    G.WildringWisp.scripts.OnClick(G.WildringWisp)
+    bell = G.WildringBell
+    assert bell.shown and G.WildringWisp is None
+    # it hangs off the branch beside the moon: its top (the stem's end) on the branch, its own crescent at rest
+    pt = bell.points[1]
+    bx, by = ns.At(ns.BellAng(0), 0)
+    assert pt[1] == "TOP" and abs(pt[4] - bx) < 1e-6 and abs(pt[5] - by) < 1e-6, (pt[4], bx, pt[5], by)
+    assert ns.BellAng(0) < 88 < 90 < ns.BellAng(1), "right of the moon at rest, left of it once closed"
+    assert bell.tex.path.endswith("bellflower") and bell.halo.path.endswith("bell_glow")
+    assert (ROOT / "art" / "bellflower.tga").exists() and (ROOT / "art" / "bell_glow.tga").exists()
+    # a soft blue-green glow, added light, pulsing slowly
+    r_, g_, b_ = bell.halo.rgb[1], bell.halo.rgb[2], bell.halo.rgb[3]
+    assert g_ > r_ and b_ > r_, bell.halo.rgb
+    glows = []
+    for _ in range(80):                                   # 4 s
+        bell.scripts.OnUpdate(bell, 0.05)
+        glows.append(bell.halo.alpha)
+    assert 0.2 < min(glows) < max(glows) < 0.9, (min(glows), max(glows))
+    assert 0.2 < bell.alpha < 0.8, ("quiet at rest", bell.alpha)
+    bell.scripts.OnClick(bell)
     assert G.WildringPanel.shown
-    G.WildringWisp.scripts.OnClick(G.WildringWisp)
+    bell.scripts.OnClick(bell)
     assert not G.WildringPanel.shown
     assert G.TargetFrame.x == 310, "the target frame stays where it was moved by hand"
 
@@ -599,7 +653,7 @@ def main():
     assert not G.WildringTokens.shown
     clicked(body, G.WildringMoon, "LeftButton")
     assert G.WildringTokens.shown
-    print("the XP bar fades and comes up under the mouse; the opacity slider scales the ring; right-click is the panel")
+    print("the XP bar fades and comes up under the mouse; out of and in combat each its own opacity, previewed as it moves; the bellflower hangs off the branch and opens the panel; right-click is the panel")
 
     # the top rank is the spell's button, wherever it sits (Luke: ranks 1 and 2 on 1 and 2, the top rank on 3)
     lua.execute("combat = false slots[1], slots[6] = slots[6], slots[1]")       # rank 1 now on key 1, rank 3 on 6

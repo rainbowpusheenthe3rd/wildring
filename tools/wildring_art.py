@@ -3,18 +3,21 @@ r"""Draws Wildring's textures as TGA files in art/.
 - branch.tga (1024): the braided branch as a full circle (two twisting strands, oak leaves on the golden angle).
   The addon shows it whole in combat and as its two halves (texture coordinates) at rest.
 - bloom.tga (1024): the moonflowers that open on the branch out of combat, on the same circle.
+- bellflower.tga, bell_glow.tga: the settings light, a nodding bellflower hanging off the branch by the moon, and
+  the soft light round its mouth (tinted and pulsed by the addon).
 - rim.tga, glow.tga, dot.tga: a token's silver rim, a proc's soft glow, one bead of the health and power arcs.
 - The branch's living parts and the summoning tokens are copied from the mockup's drawings
   (<WILDRING_MOCKUPS>\druid_ring\icons, drawn by icons.py and buffart.py there): buff leaves, buff
   flowers, debuff thorns, the bud scar, the moon, and map, quests, bags, character, spellbook, game menu.
 
-  uv run --no-project --with pillow python tools/wildring_art.py
+  uv run --no-project --with pillow python tools/wildring_art.py [preview.png]
 """
 import math
 import random
+import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art"
@@ -174,6 +177,130 @@ def extra_thorns():
         save(img, name, 128)
 
 
+def _bezier(p0, p1, p2, n=40):
+    """Points along a quadratic Bezier curve."""
+    out = []
+    for i in range(n + 1):
+        u = i / n
+        out.append(((1 - u) ** 2 * p0[0] + 2 * (1 - u) * u * p1[0] + u * u * p2[0],
+                    (1 - u) ** 2 * p0[1] + 2 * (1 - u) * u * p1[1] + u * u * p2[1]))
+    return out
+
+
+def bellflower(preview=None):
+    """The settings light (28 Nov: Luke, "a bellflower hanging off the wreath glowing with bioluminescence").
+
+    bellflower.tga: a nodding Campanula bell on a short curved stem. The stem starts at the texture's top centre,
+    which the addon pins to the branch; the bell hangs below it, pale lavender with a fine darker outline, its mouth
+    lit pale teal from inside. bell_glow.tga: a soft white light round the bell's mouth on the same canvas, for the
+    addon to tint blue-green and pulse slowly with an ADD blend.
+
+    Args:
+        preview: If given, a path to write a preview PNG: the bell on a dusk-dark ground with a piece of branch, at
+            its resting size and four times larger, the glow at mid pulse.
+    """
+    s = 512                                                # drawn at 4x, saved at 128
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    stem_c, line_c = (122, 128, 110, 255), (104, 96, 136, 255)
+    # the stem: out from the branch, arching over and down so the bell nods
+    top, tip = (256, 8), (312, 178)
+    stem = _bezier(top, (344, 18), tip)
+    d.line(stem, fill=stem_c, width=11, joint="curve")
+    # the bell, built hanging straight down from (0, 0) at the stem's tip and turned to nod a little
+    nod = math.radians(10)
+    L = 200                                                # the bell's length to the bottom of the lobes' notches
+
+    def put(x, y):
+        """A point of the upright bell, turned about the stem's tip."""
+        return (tip[0] + x * math.cos(nod) - y * math.sin(nod), tip[1] + x * math.sin(nod) + y * math.cos(nod))
+
+    def half(u):
+        """The bell's half-width a share u of the way down: a round shoulder, near-straight sides, a slight flare."""
+        return 70 * math.sin(min(u / 0.22, 1) * math.pi / 2) ** 0.7 + 24 * u ** 2.2
+
+    right = [(half(i / 24), L * i / 24) for i in range(25)]
+    w1 = half(1)
+    # the mouth: five pointed lobes, three seen from the side; the outer two curl outward and up a little
+    mouth = []
+    mouth += _bezier((w1, L), (w1 + 8, L + 10), (w1 + 20, L + 2), 6)                 # right lobe tip, recurved
+    mouth += _bezier((w1 + 20, L + 2), (w1 * 0.75, L + 4), (w1 * 0.45, L - 6), 8)   # back up to a notch
+    mouth += _bezier((w1 * 0.45, L - 6), (w1 * 0.3, L + 18), (0, L + 28), 8)        # the front lobe's point
+    mouth += [(-x, y) for x, y in reversed(mouth)]
+    left = [(-x, y) for x, y in reversed(right)]
+    outline = [put(x, y) for x, y in right + mouth + left]
+    d.polygon(outline, fill=(204, 202, 238, 255))
+    # the inside of the mouth, seen a little from below and lit: a pale teal crescent under the rim
+    inner = [put(w1 * 0.92 * math.cos(math.radians(k * 6)), L - 4 + 14 * math.sin(math.radians(k * 6)))
+             for k in range(0, 31)]
+    inner += [put(w1 * 0.92 * math.cos(math.radians(k * 6)), L - 12 + 6 * math.sin(math.radians(k * 6)))
+              for k in range(30, -1, -1)]
+    lit = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(lit).polygon(inner, fill=(172, 234, 222, 255))
+    inside = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(inside).polygon(outline, fill=255)                 # kept inside the bell, never between lobes
+    lit.putalpha(ImageChops.multiply(lit.getchannel("A"), inside))
+    im.alpha_composite(lit)
+    d.line(outline + [outline[0]], fill=line_c, width=5, joint="curve")
+    # veins: faint lines down the bell to each lobe's point
+    for f in (-0.62, 0.0, 0.62):
+        vein = [put(f * half(i / 14), L * i / 14 + (8 if f == 0 else 0) * (i / 14)) for i in range(3, 14)]
+        d.line(vein, fill=(172, 166, 218, 255), width=3, joint="curve")
+    # the calyx: three slim sepals at the bell's shoulder, pointing back up the stem
+    for f in (-1, 0, 1):
+        base = put(f * 22, 16)
+        d.polygon([put(f * 12, 8), put(f * 30, 22), put(f * 46 + (6 if f else 0), -10 if f else -16)], fill=stem_c)
+        d.ellipse((base[0] - 3, base[1] - 3, base[0] + 3, base[1] + 3), fill=stem_c)
+    # the style and its three-lobed stigma, hanging just out of the mouth
+    s0, s1 = put(0, L - 30), put(0, L + 40)
+    d.line((s0, s1), fill=(232, 240, 222, 255), width=5)
+    for a in (-45, 0, 45):
+        r = math.radians(a + 90 + math.degrees(nod))
+        d.line((s1, (s1[0] + 13 * math.cos(r), s1[1] + 13 * math.sin(r))), fill=(232, 240, 222, 255), width=4)
+    save(im, "bellflower", 128)
+    # the glow: brightest just inside the mouth, a soft fall-off round the lower bell
+    gl = Image.new("L", (s, s), 0)
+    g = ImageDraw.Draw(gl)
+    cx, cy = put(0, L + 4)
+    g.ellipse((cx - 130, cy - 90, cx + 130, cy + 90), fill=110)
+    g.ellipse((cx - 90, cy - 60, cx + 90, cy + 60), fill=200)
+    g.ellipse((cx - 50, cy - 30, cx + 50, cy + 30), fill=255)
+    gl = gl.filter(ImageFilter.GaussianBlur(40))
+    white = Image.new("L", (s, s), 255)
+    glow = Image.merge("RGBA", (white, white, white, gl))
+    save(glow, "bell_glow", 128)
+    if preview:
+        _bell_preview(im, gl, Path(preview))
+
+
+def _bell_preview(bell, glow_a, path):
+    """Writes a preview: the bell under a piece of branch on a dark ground, small and large, glow at mid pulse."""
+    out = Image.new("RGB", (720, 400), (18, 20, 30))
+    teal = (0.45, 0.95, 0.85)                              # the addon's vertex colour for the glow
+    for size, x0 in ((56, 60), (320, 330)):
+        # a piece of the branch: the same grey-violet strands, arching over the bell's top
+        d = ImageDraw.Draw(out)
+        cy = 40 if size > 100 else 140
+        bx = x0 + size // 2
+        arc = [(bx - size + i * size * 2 / 40, cy + 0.02 * size + 0.12 * size * (1 - math.sin(math.pi * i / 40)))
+               for i in range(41)]
+        d.line(arc, fill=(150, 140, 150), width=max(2, size // 18))
+        b = bell.resize((size, size), Image.LANCZOS)
+        ga = glow_a.resize((size, size), Image.LANCZOS)
+        mid = 0.55                                         # the pulse's middle
+        add = Image.merge("RGB", [ga.point(lambda v, k=k: int(v * k * mid)) for k in teal])
+        region = (x0, cy, x0 + size, cy + size)
+        base = out.crop(region)
+        base = ImageChops.add(base, add)
+        rgba = base.convert("RGBA")
+        bell_faded = b.copy()
+        bell_faded.putalpha(b.getchannel("A").point(lambda v: int(v * 0.6)))     # the resting opacity, 60%
+        rgba.alpha_composite(bell_faded)
+        out.paste(rgba.convert("RGB"), region)
+    out.save(path)
+    print("preview:", path)
+
+
 COPY = ["leaf_open", "leaf_curl", "leaf_gold", "bud_scar", "flower_clearcasting", "flower_natures_grace",
         "flower_innervate", "thorn_curse", "thorn_poison", "moon", "map", "quests", "bags", "character",
         "spellbook", "game_menu"]
@@ -192,6 +319,7 @@ def grey_leaves():
 
 def main():
     ART.mkdir(parents=True, exist_ok=True)
+    bellflower(sys.argv[1] if len(sys.argv) > 1 else None)
     branch()
     bloom()
     small()
