@@ -994,6 +994,11 @@ function ns.CooldownSeen(b, info)
         return tostring(v)
     end
     s.info = info and ("active=%s duration=%s"):format(show(info.isActive), show(info.duration)) or "none"
+    -- the last moment alone can't tell "never ran" from "ran and ended": count the times it was seen running
+    local act = info and info.isActive
+    if issecretvalue and issecretvalue(act) then s.sealedSeen = (s.sealedSeen or 0) + 1
+    elseif act then s.activeSeen, s.activeAt = (s.activeSeen or 0) + 1, date("%H:%M:%S")
+        s.swipeWhenActive = ("shown=%s visible=%s"):format(tostring(b.cd:IsShown()), tostring(b.cd:IsVisible())) end
     s.swipe = ("shown=%s visible=%s size=%.0fx%.0f alpha=%.2f"):format(tostring(b.cd:IsShown()),
         tostring(b.cd:IsVisible()), b.cd:GetWidth() or 0, b.cd:GetHeight() or 0, b.cd:GetEffectiveAlpha() or 0)
     s.at = date("%H:%M:%S")
@@ -1203,7 +1208,9 @@ function ns.TogglePanel()
         panel = CreateFrame("Frame", "WildringPanel", UIParent)
         panel:SetFrameStrata("DIALOG")
         panel:EnableMouse(true)
-        panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0.2 * UIParent:GetHeight())
+        -- to the right of centre, under the minimap: the top-centre is where the target frame sits (28 Nov: the
+        -- panel opened right over it)
+        panel:SetPoint("CENTER", UIParent, "CENTER", 0.22 * UIParent:GetWidth(), 0.12 * UIParent:GetHeight())
         local bg = panel:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(0.05, 0.05, 0.12, 0.88)
@@ -1423,6 +1430,21 @@ SlashCmdList.WILDRING = function(msg)
         end
         local c = char.diag and char.diag.cd
         print(("|cffa8d39fWildring|r cooldowns: %s"):format(c and ("%d button updates, %d errors; last error %s at %s; top spell's cooldown %s; swipe %s at %s"):format(c.runs, c.errors, tostring(c.lastError), tostring(c.errorAt), tostring(c.info), tostring(c.swipe), tostring(c.at)) or "nothing yet"))
+        if c then
+            print(("|cffa8d39fWildring|r cooldown seen running %d times (last %s; swipe then %s), sealed %d times"):format(
+                c.activeSeen or 0, tostring(c.activeAt), tostring(c.swipeWhenActive), c.sealedSeen or 0))
+        end
+        -- labels showing for buttons you can't see (28 Nov: c2, c3, s4 and 0 floating mid-screen)
+        local stray = {}
+        for i, b in ipairs(proxies) do
+            if b.key:IsVisible() and b.key:GetAlpha() > 0.1 and b:GetAlpha() < 0.1 then
+                local e = b.entry
+                stray[#stray + 1] = ("#%d %s: shown=%s entry=%s extra=%s form=%s keyAlpha=%.2f"):format(i,
+                    tostring(b.key:GetText()), tostring(b:IsShown()), tostring(e and e.name), tostring(e and e.extra),
+                    tostring(ns.form), b.key:GetAlpha())
+            end
+        end
+        print(("|cffa8d39fWildring|r stray labels: %s"):format(#stray > 0 and table.concat(stray, "; ") or "none"))
     elseif msg == "minimap" then
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.minimap = not char.minimap
