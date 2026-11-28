@@ -210,7 +210,22 @@ def main():
     sats = sorted((b for b in wraths if b.entry.extra), key=lambda b: b.entry.ang)
     main_w = [b for b in wraths if not b.entry.extra][0]
     assert main_w.entry.ang == 0 and sorted(b.entry.ang % 360 for b in sats) == [6, 354], [b.entry.ang for b in sats]
-    assert all(b.entry.dr == 0.07 and b.entry.rank == main_w.entry.rank for b in sats), "satellites just outside, same rank"
+    assert all(b.entry.dr == -0.07 and b.entry.rank == main_w.entry.rank for b in sats), "satellites inside, same rank"
+    assert all(b.alpha == 0 and b.key.alpha == 0 for b in sats), "lower ranks hidden until you hover"
+    main_w.scripts.OnEnter(main_w)
+    assert all(b.alpha == 1 for b in sats), "hovering the ring shows them"
+    main_w.scripts.OnLeave(main_w)
+    lua.execute("advance(0.4)")
+    assert all(b.alpha == 0 for b in sats)
+    # a macro the game can't name: read from its own /cast line, conditions and rank stripped
+    lua.execute("""
+      local realInfo = GetActionInfo
+      function GetActionInfo(a) if a == 140 then return "macro", 7 end return realInfo(a) end
+      function GetActionText(a) return a == 140 and "MW Regrowth" or nil end
+      function GetMacroIndexByName(n) return n == "MW Regrowth" and 7 or 0 end
+      function GetMacroBody(i) return i == 7 and "#showtooltip\\n/cast [@mouseover,help,nodead] Regrowth(Rank 3); Regrowth(Rank 3)" or nil end
+    """)
+    assert ns.ActionSpell(140) == "Regrowth" and ns.RankOf(140) == "3", (ns.ActionSpell(140), ns.RankOf(140))
     # rank numbers, read from the spell's own rank text
     assert [b.rankText.text for b in sorted(wraths, key=lambda b: b.delegate.action)] == ["3", "2", "1"], [b.rankText.text for b in wraths]
     by_name = {}

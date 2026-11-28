@@ -226,13 +226,35 @@ local function SpellName(id)
 end
 
 --- The spell an action slot casts, by name (a macro counts as the spell it casts).
+--- What a macro on an action slot casts, read from its own text: the first option of its first /cast line, without
+-- conditions or rank ("/cast [@mouseover] Regrowth(Rank 3)" -> "Regrowth", "3"). For macros the game can't name
+-- (28 Nov: Moonwater's macros showed the red question mark and couldn't be ranked).
+local function MacroCast(action)
+    local mname = GetActionText and GetActionText(action)
+    local idx = mname and GetMacroIndexByName and GetMacroIndexByName(mname)
+    local body = idx and idx > 0 and GetMacroBody and GetMacroBody(idx)
+    if not body then return nil end
+    for line in body:gmatch("[^\n]+") do
+        local rest = line:match("^%s*/cast%s+(.+)") or line:match("^%s*/castsequence%s+(.+)")
+        if rest then
+            local first = rest:gsub("%b[]", ""):match("^%s*([^;,]+)")
+            if first then
+                local rank = first:match("%(%s*[Rr]ank%s*(%d+)%s*%)")
+                first = first:gsub("%(.-%)", ""):gsub("^%s+", ""):gsub("%s+$", "")
+                if first ~= "" then return first, rank end
+            end
+        end
+    end
+end
+ns.MacroCast = MacroCast
+
 local function ActionSpell(action)
     if not action then return nil end
     local kind, id = GetActionInfo(action)
     if kind == "spell" then return SpellName(id) end
     if kind == "macro" then
         local spell = GetMacroSpell and GetMacroSpell(id)
-        return SpellName(spell or id)
+        return (spell and SpellName(spell)) or (MacroCast(action)) or SpellName(id)
     end
 end
 ns.ActionSpell = ActionSpell
@@ -242,10 +264,13 @@ ns.ActionSpell = ActionSpell
 function ns.RankOf(action)
     local ok, r = pcall(function()
         local kind, id = GetActionInfo(action)
-        local spell = kind == "spell" and id or (kind == "macro" and ((GetMacroSpell and GetMacroSpell(id)) or id)) or nil
-        if not spell then return nil end
-        local sub = (C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(spell))
-            or (GetSpellSubtext and GetSpellSubtext(spell))
+        if kind == "macro" then                          -- a rank macro says its rank in its own text
+            local _, mr = MacroCast(action)
+            if mr then return mr end
+        end
+        local spell = kind == "spell" and id or (kind == "macro" and GetMacroSpell and GetMacroSpell(id)) or nil
+        local sub = spell and ((C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(spell))
+            or (GetSpellSubtext and GetSpellSubtext(spell)))
         return sub and sub:match("(%d+)")
     end)
     return ok and r or nil
@@ -408,7 +433,7 @@ local function Layout()
                 local k = sats[x.name]
                 local side = k % 2 == 1 and -1 or 1                  -- alternate either side, then further out
                 placed[x.e] = placed[x.e] or {}
-                placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang + side * 6 * math.ceil(k / 2), dr = 0.07,
+                placed[x.e][f] = { rank = m.rank, tier = 4, ang = m.ang + side * 6 * math.ceil(k / 2), dr = -0.07,
                                    extra = true, name = x.name, command = x.e.command }
             end
         end
@@ -657,10 +682,11 @@ function ns.Refresh()
     local rest = lerp(REST, 1, t)
     for _, b in ipairs(proxies) do
         if b.entry then
-            local a = hovering and 1 or Op(OPACITY[b.entry.tier] * rest)
+            -- a lower rank (a satellite inside the branch) only shows while you hover the ring
+            local a = hovering and 1 or (b.entry.extra and 0) or Op(OPACITY[b.entry.tier] * rest)
             b:SetAlpha(a)
-            b.key:SetAlpha(hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
-            b.rankText:SetAlpha(hovering and 1 or math.max(a, Op(0.45)))
+            b.key:SetAlpha(hovering and 1 or (b.entry.extra and 0) or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
+            b.rankText:SetAlpha(hovering and 1 or (b.entry.extra and 0) or math.max(a, Op(0.45)))
         elseif b.places then
             b:SetAlpha(0)
             b.key:SetAlpha(0)
