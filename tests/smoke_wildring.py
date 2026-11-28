@@ -336,6 +336,11 @@ def main():
     fire(E, "UPDATE_SHAPESHIFT_FORM")
     lua.execute("advance(0)")
     assert ab2.entry.name == "Rake" and rejuv.entry.tier == 4
+    # places don't move between forms: every button keeps its caster place; caster spells are ghosts, readable
+    for b in btn:
+        if b.places and b.places.caster and b.places.cat:
+            assert b.places.cat.ang == b.places.caster.ang, (b.places.caster.name, b.places.cat.name)
+    assert rejuv.entry.ghost and rejuv.alpha >= 0.35 - 1e-9, rejuv.alpha
     assert rejuv.x != 99999, "it keeps a (faint) place in cat"
     # shifting in a fight: the secure snippet uses the form's places
     lua.execute("combat = true")

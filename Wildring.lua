@@ -449,8 +449,16 @@ local function Layout()
         end
     end
     local placed = {}
-    for f in pairs(FORM_OFFSET) do
+    -- Places never move between forms (28 Nov: shifting out of bear to heal moved everything; Moonwater's "one
+    -- hand shape for every form" puts Maul on Wrath's key): the caster ranking sets each button's place, and in
+    -- another form a button keeps it, holding that form's spell. Only a button with no caster place takes the
+    -- next free one. What changes per form is prominence: each form's own ranking sets the tiers, and caster
+    -- spells on the side bars stay as ghosts in cat and bear, dim but readable, so you see what's ready to heal.
+    local casterAng, taken = {}, {}
+    for _, f in ipairs({ "caster", "cat", "bear", "moonkin" }) do
         local uses, found = FormUses(f), {}
+        local free = {}
+        for a in pairs(taken) do free[a] = true end      -- every caster place stays reserved in other forms
         for _, e in ipairs(dels) do
             local a = e.slots[f]
             if Filled(a) then
@@ -478,11 +486,20 @@ local function Layout()
         for _, x in ipairs(found) do
             if not x.extra and rank < MAX then
                 rank = rank + 1
-                placed[x.e] = placed[x.e] or {}
-                local pl = { rank = rank, tier = x.faint and 4 or Tier(rank), ang = ANGLES[rank], dr = 0, name = x.name,
-                             command = x.e.command }
-                placed[x.e][f] = pl
-                if x.name then main[x.name] = pl end
+                local ang = f ~= "caster" and casterAng[x.e] or nil
+                if ang == nil then                       -- the caster's own place, or the next free one
+                    if f == "caster" then ang = ANGLES[rank]
+                    else for _, a in ipairs(ANGLES) do if not free[a] then ang = a break end end end
+                end
+                if ang ~= nil then
+                    free[ang] = true
+                    if f == "caster" then casterAng[x.e], taken[ang] = ang, true end
+                    placed[x.e] = placed[x.e] or {}
+                    local pl = { rank = rank, tier = x.faint and 4 or Tier(rank), ang = ang, dr = 0, name = x.name,
+                                 command = x.e.command, ghost = x.faint }
+                    placed[x.e][f] = pl
+                    if x.name then main[x.name] = pl end
+                end
             end
         end
         for _, x in ipairs(found) do
@@ -787,6 +804,8 @@ function ns.Refresh()
             -- a lower rank (a satellite inside the branch) only shows while you hover its own spell (or it)
             local hide = b.entry.extra and not (hovering and ns.hoverName == b.entry.name)
             local a = hide and 0 or hovering and 1 or Op(OPACITY[b.entry.tier] * rest)
+            -- a caster spell in cat or bear: a ghost, dim but readable, so you can see what's ready when you shift
+            if b.entry.ghost and not hide and not hovering then a = math.max(a, Op(0.35)) end
             b:SetAlpha(a)
             b.key:SetAlpha(hide and 0 or hovering and 1 or b.entry.tier <= 3 and math.max(a, Op(0.5)) or Op(0.2))
             b.rankText:SetAlpha(hide and 0 or hovering and 1 or math.max(a, Op(0.45)))
