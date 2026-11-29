@@ -967,18 +967,32 @@ function ns.ApplyForm()
 end
 
 ------------------------------------------------------------------------------------------------- the moon
--- The moonstone cog, off the ring beside the minimap (29 Nov: Luke, "move the moonstone cog OFF wildring... orbit
--- the cog with the icons"; mocked and agreed that day; a row on the top edge since). A secure left-click opens or closes the tokens,
--- in a fight too; a right-click opens the game menu. It keeps its old name, the moon, in the code.
-local moon = CreateFrame("Button", "WildringMoon", header, "SecureHandlerClickTemplate")
+-- The moonstone cog, off the ring near the minimap (29 Nov: Luke, "1 cog. Fades out until moused over. Then the
+-- other icons, that orbit it."). Alone and faint at rest; under the mouse it comes up and its tokens open in an
+-- orbit round it, shown and hidden by secure snippets so it works in a fight too; they close once the mouse has
+-- left the cog and the orbit. A right-click opens the game menu. It keeps its old name, the moon, in the code.
+local COG_REST = 0.2                  -- the cog's opacity with the mouse away
+local moon = CreateFrame("Button", "WildringMoon", header, "SecureHandlerClickTemplate, SecureHandlerEnterLeaveTemplate")
 moon:SetSize(0.05 * 1080, 0.05 * 1080)
 moon.tex = Tex(moon, "game_menu")
 moon.tex:SetAllPoints()
 moon:RegisterForClicks("AnyUp")
-local tokens = CreateFrame("Frame", "WildringTokens", moon, "SecureHandlerBaseTemplate")
-tokens:SetAllPoints()
+-- the orbit's area: catches the mouse between tokens, so the orbit stays open while you move across it
+local tokens = CreateFrame("Frame", "WildringTokens", moon, "SecureHandlerEnterLeaveTemplate")
+tokens:SetPoint("CENTER")
+tokens:EnableMouse(true)
 tokens:Hide()
 Ref(moon, "tokens", tokens)
+moon:SetAttribute("_onenter", [[ self:GetFrameRef("tokens"):Show() ]])
+-- closes unless the mouse is still over the cog or the orbit (moving onto a token leaves the frame under it)
+local CLOSE = [[
+    local m = owner or self
+    local f = m:GetFrameRef("tokens")
+    if not (m:IsUnderMouse(true) or f:IsUnderMouse(true)) then f:Hide() end
+]]
+moon:SetAttribute("_onleave", CLOSE)
+Ref(tokens, "tokens", tokens)
+tokens:SetAttribute("_onleave", CLOSE)
 moon:SetAttribute("_onclick", [[
     if button ~= "LeftButton" then return end
     local f = self:GetFrameRef("tokens")
@@ -986,18 +1000,22 @@ moon:SetAttribute("_onclick", [[
 ]])
 moon:HookScript("OnClick", function(_, button)
     if button == "RightButton" then Wildring_GameMenu() end
-    bloomOpen = tokens:IsShown()
-    ns.Refresh()
 end)
-moon:SetScript("OnEnter", function(self)
-    ns.Hover()
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Wildring")
-    GameTooltip:AddLine("Map, quests, bags, character, spellbook, talents, professions", 1, 1, 1)
+
+--- The cog: full while the mouse is on it or its orbit is open, faint otherwise.
+function ns.CogAlpha()
+    moon:SetAlpha((tokens:IsShown() or moon:IsMouseOver()) and 1 or COG_REST)
+end
+moon:HookScript("OnEnter", function(self)
+    ns.CogAlpha()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:SetText("Game menu")
     GameTooltip:AddLine("Right-click: game menu", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
-moon:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+moon:HookScript("OnLeave", function() GameTooltip:Hide() ns.CogAlpha() end)
+tokens:HookScript("OnShow", function() ns.CogAlpha() end)
+tokens:HookScript("OnHide", function() ns.CogAlpha() end)
 
 -- The bellflower beside the moon: the ring's own settings (opacity, the minimap). A nodding bell hanging off the
 -- branch on a short stem, its mouth glowing a soft blue-green like foxfire (28 Nov: Luke, "a bellflower hanging off
@@ -1337,42 +1355,46 @@ for i, tk in ipairs(TOKENS) do
     b.tex:SetAllPoints()
     b.label = tk[2]
     b:SetScript("OnEnter", function(self)
-        ns.Hover()
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
         GameTooltip:SetText(self.label)
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
-    -- after a token is used the bloom closes (securely, so it works in a fight)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- after a token is used, or the mouse leaves it for somewhere off the orbit, the orbit closes (securely, so it
+    -- works in a fight)
     SecureHandlerWrapScript(b, "OnClick", tokens, "", [[ owner:Hide() ]])
-    b:HookScript("OnClick", function() bloomOpen = false ns.Refresh() end)
+    SecureHandlerWrapScript(b, "OnLeave", tokens, "", [[
+        if not (owner:IsUnderMouse(true) or owner:GetParent():IsUnderMouse(true)) then owner:Hide() end
+    ]])
     tokenButtons[i] = b
 end
 
-local ROW_STEP, ROW_TOKEN = 0.039, 0.032       -- the tokens' spacing in their row and their size, shares of the height
+local ORBIT_R, ORBIT_TOKEN = 0.06, 0.034       -- the tokens' orbit round the cog and their size, shares of the height
 
---- Where the cog sits: on the top edge, just past the minimap's own top bar on the side facing the screen's centre
--- (29 Nov: under the minimap its open orbit lay over the coordinates, the wreath and the ring's first buttons;
--- Luke, "shitton of overlap"). Its tokens open in a row along the top edge, into the empty sky. It follows the
--- minimap (Edit Mode moves it), even while the minimap is parked; the top-left corner if the game can't say.
+--- Where the cog sits: in the open sky beside the minimap, on the side facing the screen's centre, low enough that
+-- its whole orbit stays on screen and clear of the minimap's top bar. Placed on Luke's 29 Nov 15:09 screen so the
+-- open orbit touches nothing: not the wreath, Wayfinder's panel, the coordinates or the ring (the two tries before,
+-- under the minimap and in a row on the top edge, overlapped). It follows the minimap (Edit Mode moves it), even
+-- while the minimap is parked; the top-left corner if the game can't say.
 -- Returns:
---   x, y offsets from the screen's centre, in UI units, and the row's direction (1 rightwards, -1 leftwards).
+--   x, y offsets from the screen's centre, in UI units.
 function ns.HubPos()
-    local mx, mr
+    local mx, my
     pcall(function()
-        local x = Minimap:GetCenter()
+        local x, y = Minimap:GetCenter()
         local s = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        if x then mx, mr = x * s, Minimap:GetWidth() * s / 2 end
+        if x and y then mx, my = x * s, y * s end
     end)
-    if not mx then mx, mr = 0.14 * H, 0.09 * H end
+    if not mx then mx, my = 0.14 * H, UIParent:GetHeight() - 0.14 * H end
     local dir = mx < UIParent:GetWidth() / 2 and 1 or -1
-    local x = mx + dir * (mr + 0.045 * H)
-    return x - UIParent:GetWidth() / 2, UIParent:GetHeight() / 2 - 0.02 * H, dir
+    local x = mx + dir * 0.38 * H
+    local y = UIParent:GetHeight() - 0.088 * H
+    return x - UIParent:GetWidth() / 2, y - UIParent:GetHeight() / 2
 end
 
 --- Points each token at its button or its line (out of combat), and sets them in a row beside the cog.
 local function SetupTokens()
-    local _, _, dir = ns.HubPos()
+    local r = ORBIT_R * H
     for i, b in ipairs(tokenButtons) do
         local tk = TOKENS[i]
         local target = tk[3] and _G[tk[3]]
@@ -1383,11 +1405,13 @@ local function SetupTokens()
             b:SetAttribute("type", "macro")
             b:SetAttribute("macrotext", tk[4] or "")
         end
-        b:SetSize(ROW_TOKEN * H, ROW_TOKEN * H)
+        local a = math.rad(90 - (i - 1) * 360 / #tokenButtons)   -- round the cog, the map at the top
+        b:SetSize(ORBIT_TOKEN * H, ORBIT_TOKEN * H)
         b:ClearAllPoints()
-        b:SetPoint("CENTER", moon, "CENTER", dir * (0.045 + (i - 1) * ROW_STEP) * H, 0)
+        b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a))
     end
-    moon:SetSize(0.034 * H, 0.034 * H)
+    tokens:SetSize(2 * (r + ORBIT_TOKEN * H / 2), 2 * (r + ORBIT_TOKEN * H / 2))
+    moon:SetSize(0.04 * H, 0.04 * H)
 end
 ns.SetupTokens = SetupTokens
 
@@ -1409,12 +1433,25 @@ header:SetAttribute("_onstate-combat", [[
 --- Sets a leaf or a moonflower in each gap between the icons on the branch, leaf and flower in turn round each
 -- crescent, as big as the gap allows (none where it's too tight). ns.gaps keeps the gaps for the buff leaves.
 function ns.PlaceSprigs(k)
-    local places = {}
+    local places, obstacles = {}, {}
+    local plate = 0.013 * H                   -- a key plate's radius (ns.Labels sizes it 0.026 of the height)
     for _, b in ipairs(proxies) do
         local e = b.entry
-        if e and not e.extra and math.abs(e.dr or 0) < 0.01 then
-            places[#places + 1] = { ang = e.ang, size = b.face and b.face:GetWidth() or SIZE[4] * H }
+        if e then
+            local w = b.face and b.face:GetWidth() or SIZE[4] * H
+            local x, y = At(e.ang, k, e.dr)
+            -- everything a button draws: its face, its key plate (centred on the face's bottom edge), its rank
+            -- label at the face's top right, and a buff leaf at its top left
+            obstacles[#obstacles + 1] = { x = x, y = y, r = w / 2 }
+            obstacles[#obstacles + 1] = { x = x, y = y - w / 2 + 1, r = plate }
+            obstacles[#obstacles + 1] = { x = x + w / 2 - 2, y = y + w / 2 - 2, r = 0.011 * H }
+            obstacles[#obstacles + 1] = { x = x - w / 2 + 2, y = y + w / 2 - 2, r = 0.015 * H }
+            if not e.extra and math.abs(e.dr or 0) < 0.01 then places[#places + 1] = { ang = e.ang, size = w } end
         end
+    end
+    for _, f in ipairs({ bell, ns.goldBell }) do
+        local x, y = At(f == bell and ns.BellAng(k) or ns.GoldBellAng(k), k)
+        obstacles[#obstacles + 1] = { x = x, y = y - 0.03 * H, r = 0.035 * H }
     end
     local gaps = ns.Gaps(places, k)
     ns.gaps = gaps
@@ -1426,18 +1463,51 @@ function ns.PlaceSprigs(k)
         end
         f.flower = i % 2 == 0
         f:SetTexture(DIR .. (f.flower and "moonflower" or "sprig_leaf"))
-        local size = math.min(SPRIG_MAX * H, g.room * 0.9)
+        local spot = ns.SprigSpot(g, obstacles, k)
+        g.ang, g.x, g.y = spot.ang, spot.x, spot.y
+        local size = math.min(SPRIG_MAX * H, 2 * (spot.clear - 2))
         f.room = size >= SPRIG_MIN * H
         f:SetSize(size, size)
         f:ClearAllPoints()
-        f:SetPoint("CENTER", UIParent, "CENTER", At(g.ang, k))
-        f:SetRotation(f.flower and 0 or math.rad(g.ang - 90))   -- a leaf lies along the branch
+        f:SetPoint("CENTER", UIParent, "CENTER", spot.x, spot.y)
+        f.x, f.y = spot.x, spot.y
+        f:SetRotation(f.flower and 0 or math.rad(spot.ang - 90))   -- a leaf lies along the branch
         f.claimed = nil
         f:SetShown(f.room)
     end
     for i = #gaps + 1, #sprigs do sprigs[i]:Hide() sprigs[i].room = false end
 end
-ns.sprigs = sprigs
+
+--- The clearest spot in a gap: along the branch between the two icons and a little either side of it, the point
+-- farthest from everything the buttons and bells draw (29 Nov: the gap's middle put sprigs under key plates).
+-- Args:
+--   g: A gap from ns.Gaps (its middle angle, and its width as room).
+--   obstacles: List of circles { x, y, r } in UI units from the screen's centre.
+--   k: The blend.
+-- Returns:
+--   { ang, x, y, clear }: the spot and its clearance (distance to the nearest obstacle's edge), in UI units.
+function ns.SprigSpot(g, obstacles, k)
+    local near = {}
+    local mx, my = At(g.ang, k)
+    for _, o in ipairs(obstacles) do
+        if (o.x - mx) ^ 2 + (o.y - my) ^ 2 < (0.13 * H) ^ 2 then near[#near + 1] = o end
+    end
+    local best
+    for da = -8, 8 do
+        for _, dr in ipairs({ 0, -0.008, 0.008, -0.016, 0.016 }) do
+            local ang = g.ang + da
+            local x, y = At(ang, k, dr)
+            local clear = math.huge
+            for _, o in ipairs(near) do
+                clear = math.min(clear, math.sqrt((o.x - x) ^ 2 + (o.y - y) ^ 2) - o.r)
+            end
+            local score = clear - math.abs(dr) * H * 0.25        -- on the branch itself when it's nearly as good
+            if not best or score > best.score then best = { ang = ang, x = x, y = y, clear = clear, score = score } end
+        end
+    end
+    return best
+end
+ns.sprigs, ns.proxies = sprigs, proxies
 
 --- Puts everything where blend k says, and sets each part's opacity. Moves secure buttons only out of combat.
 local function Place(k)
@@ -1613,7 +1683,7 @@ function ns.Refresh()
         f:SetShown(f.room and not f.claimed and (not f.flower or fight < 1))
         f:SetAlpha(f.flower and Op((1 - fight) * 0.75) or (hovering and 0.8 or Op(lerp(0.6, 0.4, fight))))
     end
-    moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, fight)))
+    ns.CogAlpha()
     bell:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
     ns.goldBell:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
     living:SetAlpha(hovering and 1 or Op(1))
@@ -1868,12 +1938,18 @@ function ns.PlaceLiving(k)
                 if sprigs[i] and sprigs[i].room and not sprigs[i].claimed and (not bd or d < bd) then best, bd = i, d end
             end
             if best then
-                f.ang = ns.gaps[best].ang
-                sprigs[best].claimed = true
-                sprigs[best]:Hide()
+                local g, sp = ns.gaps[best], sprigs[best]
+                sp.claimed = true
+                sp:Hide()
+                local size = math.min(sp:GetWidth(), (f.look == "bud_scar" and 0.022 or 0.032) * H)
+                f:SetSize(size, size)
+                f:ClearAllPoints()
+                f.x, f.y = g.x, g.y
+                f:SetPoint("CENTER", UIParent, "CENTER", g.x, g.y)
+            else
+                put(f, f.look == "bud_scar" and 0.022 or 0.032, 0.07)
             end
-            put(f, f.look == "bud_scar" and 0.022 or 0.032, best and 0 or 0.07)
-            f.badge:SetSize(0.018 * H, 0.018 * H)
+            f.badge:SetSize(0.56 * f:GetWidth(), 0.56 * f:GetWidth())
         end
     end
     for _, f in ipairs(flowers) do if f.ang then put(f, 0.042, 0.075) end end

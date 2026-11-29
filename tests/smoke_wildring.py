@@ -706,25 +706,47 @@ def main():
     assert not G.WildringPanel.shown
     assert G.TargetFrame.x == 310, "the target frame stays where it was moved by hand"
 
-    # the cog: on the top edge past the minimap's bar, off the ring; its tokens in a row into the sky
+    # the cog: alone and faint by the minimap, off the ring; under the mouse its tokens orbit it
     lua.execute("Minimap = Minimap or CreateFrame('Frame', 'Minimap')")
     mm = G.Minimap
     mm.x, mm.y, mm.w, mm.h = -813, 385, 200, 200                         # top left, as in Luke's 29 Nov shot
     lua.execute("Minimap.GetEffectiveScale = function() return 1 end UIParent.GetEffectiveScale = function() return 1 end")
-    hx, hy, d = ns.HubPos()
-    assert d == 1 and abs(hx - (-813 + 100 + 0.045 * 1080)) < 1e-6 and abs(hy - (540 - 0.02 * 1080)) < 1e-6, (hx, hy)
+    hx, hy = ns.HubPos()
+    assert abs(hx - (-813 + 0.38 * 1080)) < 1e-6 and abs(hy - (540 - 0.088 * 1080)) < 1e-6, (hx, hy)
     lua.execute("combat = false")
     ns.SetupTokens()
     toks = [G["WildringToken%d" % i] for i in range(1, len(ns.TOKENS) + 1)]
-    xs = [hx + tk.x for tk in toks]
-    assert all(b - a > 0.032 * 1080 for a, b in zip(xs, xs[1:])), "a row, rightwards, no token on another"
-    assert all(tk.y == 0 for tk in toks) and xs[-1] < 0, "along the top edge, into the empty sky"
+    pts = [(hx + tk.x, hy + tk.y) for tk in toks]
+    sz = 0.034 * 1080
+    for i, p in enumerate(pts):
+        assert abs(((p[0] - hx) ** 2 + (p[1] - hy) ** 2) ** 0.5 - 0.06 * 1080) < 1e-6, "on the orbit"
+        assert abs(p[0]) + sz / 2 < 960 and abs(p[1]) + sz / 2 < 540, "on screen"
+        for q in pts[i + 1:]:
+            assert ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5 > sz, "no token on another"
     mm.x = 813                                                            # moved to the top right: it follows
-    assert abs(ns.HubPos()[0] - (813 - 100 - 0.045 * 1080)) < 1e-6 and ns.HubPos()[2] == -1
+    assert abs(ns.HubPos()[0] - (813 - 0.38 * 1080)) < 1e-6
     mm.x = -813
-    lua.execute("combat = false")
     ns.Place(0)
     assert abs(G.WildringMoon.x - hx) < 1e-6 and abs(G.WildringMoon.y - hy) < 1e-6
+    # hover: the secure enter snippet opens the orbit, the leave snippet closes it once the mouse is off both
+    moon, tk = G.WildringMoon, G.WildringTokens
+    snip = lua.eval("function(body, self) assert(loadstring('local self = ...\\n' .. body))(self) end")
+    tk.shown = False
+    moon.over = False
+    ns.CogAlpha()
+    assert abs(moon.alpha - 0.2) < 1e-9, "faint at rest"
+    snip(moon.attrs["_onenter"], moon)
+    assert tk.shown
+    ns.CogAlpha()
+    assert moon.alpha == 1, "full while open"
+    lua.execute("function WildringMoon:IsUnderMouse() return self.under == true end "
+                "function WildringTokens:IsUnderMouse() return self.under == true end")
+    tk.under = True
+    snip(moon.attrs["_onleave"], moon)
+    assert tk.shown, "the mouse went onto the orbit: stays open"
+    tk.under = False
+    snip(tk.attrs["_onleave"], tk)
+    assert not tk.shown, "off the cog and the orbit: closes"
     # the cog: a right-click opens the game menu, never the tokens
     body = G.WildringMoon.attrs["_onclick"]
     clicked = lua.eval("function(body, self, button) assert(loadstring('local self, button = ...\\n' .. body))(self, button) end")
@@ -733,7 +755,7 @@ def main():
     assert not G.WildringTokens.shown
     clicked(body, G.WildringMoon, "LeftButton")
     assert G.WildringTokens.shown
-    print("the XP bar fades and comes up under the mouse; out of and in combat each its own opacity, previewed as it moves; the bellflower hangs off the branch and opens the panel; right-click is the panel")
+    print("the XP bar fades and comes up under the mouse; out of and in combat each its own opacity, previewed as it moves; the bellflower opens the panel; the cog is faint until hovered, then its tokens orbit it")
 
     # the top rank is the spell's button, wherever it sits (Luke: ranks 1 and 2 on 1 and 2, the top rank on 3)
     lua.execute("combat = false slots[1], slots[6] = slots[6], slots[1]")       # rank 1 now on key 1, rank 3 on 6
@@ -1080,13 +1102,16 @@ def main():
     lua.execute("combat = false")
     ns.Place(0)
     R = 0.28 * 1080
-    shown = [f for f in ns.sprigs.values() if f.shown]
+    shown = [f for f in ns.sprigs.values() if f.room]
     assert shown, "some sprigs show"
     for f in shown:
         for b in btn:
-            if b.entry and abs(b.entry.dr or 0) < 0.01 and not b.entry.extra:
-                d = ((f.x - b.x) ** 2 + (f.y - b.y) ** 2) ** 0.5
-                assert d >= f.w / 2 + b.face.w / 2 - 0.5, ("a sprig under an icon", b.entry.name, d)
+            if b.entry and b.shown:
+                w = b.face.w
+                for (ox, oy, r, what) in ((b.x, b.y, w / 2, "face"), (b.x, b.y - w / 2 + 1, 0.013 * 1080, "key plate"),
+                                          (b.x + w / 2 - 2, b.y + w / 2 - 2, 0.011 * 1080, "rank")):
+                    d = ((f.x - ox) ** 2 + (f.y - oy) ** 2) ** 0.5
+                    assert d >= f.w / 2 + r - 0.5, ("a sprig over a " + what, b.entry.name, d)
     print("leaves and moonflowers sit between the icons; the cog sits by the minimap with talents in its orbit")
 
 
