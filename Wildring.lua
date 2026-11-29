@@ -279,6 +279,7 @@ local sprigs = {}
 local BEATS = 48
 local LEAF_SIZE, FLOWER_SIZE = 0.026, 0.024    -- as a share of the height: the size they were on the branch
 local SPRIG_MIN = 0.6                          -- a crowded sprig may shrink to this share of its size, then it's left out
+local SPRIG_GAP = 0.004                        -- the clear space a sprig keeps from icons, key circles and labels
 local SIDE = 0.008                             -- a leaf's home is this far in or out of the branch, alternating
 -- the moves a crowded sprig tries, nearest first: along the branch up to just over a beat, and in or out a little
 local MOVES = {}
@@ -1419,12 +1420,14 @@ header:SetAttribute("_onstate-combat", [[
 ]])
 
 ------------------------------------------------------------------------------------------------ drawing
---- Sets the branch's leaves and moonflowers, each on its beat or at the nearest spot clear of everything the buttons
--- and bells draw and of the sprigs already set. Sprigs whose beat is clear go first, so the crowded ones fit round
--- them. ns.gaps lists where each sprig sits, for the buff leaves that take a sprig's place.
+--- Where the branch's leaves and moonflowers go at blend k: each on its beat, or at the nearest spot clear of
+-- everything the buttons and bells draw and of the sprigs already set, by a visible gap. Sprigs whose beat is clear go
+-- first, so the crowded ones fit round them. Pure: it moves nothing.
 -- Args:
 --   k: The blend (0 rest, 1 fight).
-function ns.PlaceSprigs(k)
+-- Returns:
+--   A list by beat of { ang, dr, size } (the place as At takes it, and the sprite's size in UI units), or false.
+function ns.SprigSpots(k)
     local obstacles = {}
     local plate = 0.013 * H                   -- a key plate's radius (ns.Labels sizes it 0.026 of the height)
     for _, b in ipairs(proxies) do
@@ -1432,9 +1435,9 @@ function ns.PlaceSprigs(k)
         if e then
             local w = b.face and b.face:GetWidth() or SIZE[4] * H
             local x, y = At(e.ang, k, e.dr)
-            -- everything a button draws: its face, its key plate (centred on the face's bottom edge), its rank
-            -- label at the face's top right, and a buff leaf at its top left
-            obstacles[#obstacles + 1] = { x = x, y = y, r = w / 2 }
+            -- everything a button draws: its face and rim, its key plate (centred on the face's bottom edge), its
+            -- rank label at the face's top right, and a buff leaf at its top left
+            obstacles[#obstacles + 1] = { x = x, y = y, r = w / 2 + 1 }
             obstacles[#obstacles + 1] = { x = x, y = y - w / 2 + 1, r = plate }
             obstacles[#obstacles + 1] = { x = x + w / 2 - 2, y = y + w / 2 - 2, r = 0.011 * H }
             obstacles[#obstacles + 1] = { x = x - w / 2 + 2, y = y + w / 2 - 2, r = 0.015 * H }
@@ -1444,47 +1447,78 @@ function ns.PlaceSprigs(k)
         local x, y = At(f == bell and ns.BellAng(k) or ns.GoldBellAng(k), k)
         obstacles[#obstacles + 1] = { x = x, y = y - 0.03 * H, r = 0.035 * H }
     end
-    local function fits(x, y, r)
+    local gap, reach = SPRIG_GAP * H, 0.1 * H
+    local near = {}                            -- each beat's nearby obstacles, so a beat checks a handful, not all
+    for i = 1, BEATS do
+        local hx, hy = At((i - 1) * 360 / BEATS, k)
+        local list = {}
         for _, o in ipairs(obstacles) do
-            local d = o.r + r
+            if (o.x - hx) ^ 2 + (o.y - hy) ^ 2 < (reach + o.r) ^ 2 then list[#list + 1] = o end
+        end
+        near[i] = list
+    end
+    local function fits(list, x, y, r)
+        for _, o in ipairs(list) do
+            local d = o.r + r + (o.sprig and 2 or gap)
             local dx, dy = o.x - x, o.y - y
             if dx * dx + dy * dy < d * d then return false end
         end
         return true
     end
-    -- first pass: every beat whose own spot is clear; second: the rest, nearest move first, shrinking if need be
     local spots = {}
+    -- first pass: every beat whose own spot is clear; second: the rest, nearest move first, shrinking if need be
     for pass = 1, 2 do
         for i = 1, BEATS do
-            if not spots[i] then
+            if spots[i] == nil then
                 local flower = i % 2 == 0
                 local ang = (i - 1) * 360 / BEATS
+                local left = ang > 90 and ang <= 270
                 local home = flower and 0 or ((i % 4 == 1) and -SIDE or SIDE)
                 local full = (flower and FLOWER_SIZE or LEAF_SIZE) * H
                 local scales = pass == 1 and { 1 } or { 1, 0.8, SPRIG_MIN }
                 local moves = pass == 1 and { MOVES[1] } or MOVES
-                local left = ang > 90 and ang <= 270
                 for _, sc in ipairs(scales) do
-                    local r = full * sc / 2 + 1
                     for _, m in ipairs(moves) do
                         local a = (ang + m.da) % 360
                         local x, y = At(a, k, home + m.dr)
                         -- a sprig stays on its own crescent: past the top or bottom, At would put it on the other
-                        if ((a > 90 and a <= 270) == left) and fits(x, y, r) then
-                            spots[i] = { ang = ang + m.da, x = x, y = y, size = full * sc, flower = flower }
+                        if ((a > 90 and a <= 270) == left) and fits(near[i], x, y, full * sc / 2) then
+                            spots[i] = { ang = a, dr = home + m.dr, size = full * sc }
+                            local o = { x = x, y = y, r = full * sc / 2, sprig = true }
+                            for d = -3, 3 do                       -- the neighbours that could reach it
+                                local j = (i - 1 + d) % BEATS + 1
+                                table.insert(near[j], o)
+                            end
                             break
                         end
                     end
                     if spots[i] then break end
                 end
-                if spots[i] then
-                    obstacles[#obstacles + 1] = { x = spots[i].x, y = spots[i].y, r = spots[i].size / 2 }
-                elseif pass == 2 then
-                    spots[i] = false
-                end
+                if not spots[i] and pass == 2 then spots[i] = false end
             end
         end
     end
+    return spots
+end
+
+local sprigCache = {}
+--- Sets the leaves and moonflowers for blend k. Their places at rest and in a fight are worked out only when the
+-- icons, their sizes or the ring change (29 Nov: working them out on every frame of the glide stalled the game,
+-- 68-125 ms each time); in between, each slides from one to the other as the icons do. ns.gaps lists where each
+-- sits, for the buff leaves that take a sprig's place.
+-- Args:
+--   k: The blend (0 rest, 1 fight).
+function ns.PlaceSprigs(k)
+    local sig = { H, W, Lift(), RFight() }
+    for _, b in ipairs(proxies) do
+        local e = b.entry
+        if e then sig[#sig + 1] = e.ang .. "/" .. (e.dr or 0) .. "/" .. (b.face and b.face:GetWidth() or 0) end
+    end
+    sig = table.concat(sig, ",")
+    if sprigCache.sig ~= sig then
+        sprigCache.sig, sprigCache.rest, sprigCache.fight = sig, ns.SprigSpots(0), ns.SprigSpots(1)
+    end
+    local rest, fight = sprigCache.rest, sprigCache.fight
     local gaps = {}
     for i = 1, BEATS do
         local f = sprigs[i]
@@ -1492,18 +1526,31 @@ function ns.PlaceSprigs(k)
             f = art:CreateTexture(nil, "ARTWORK")
             sprigs[i] = f
         end
-        local spot = spots[i]
+        local r0, r1 = rest[i], fight[i]
+        -- at either end a sprig shows if it has a place there; in mid-glide only if it has one at both ends
+        local spot
+        if k <= 0 then
+            spot = r0
+        elseif k >= 1 then
+            spot = r1
+        elseif r0 and r1 then
+            local da = (r1.ang - r0.ang + 180) % 360 - 180
+            spot = { ang = (r0.ang + da * k) % 360, dr = lerp(r0.dr, r1.dr, k), size = lerp(r0.size, r1.size, k) }
+        end
         f.flower = i % 2 == 0
         f:SetTexture(DIR .. (f.flower and "moonflower" or "sprig_leaf"))
         f.room = spot and true or false
         f.claimed = nil
-        gaps[i] = spot or { ang = (i - 1) * 360 / BEATS }
         if spot then
+            local x, y = At(spot.ang, k, spot.dr)
             f:SetSize(spot.size, spot.size)
             f:ClearAllPoints()
-            f:SetPoint("CENTER", UIParent, "CENTER", spot.x, spot.y)
-            f.x, f.y = spot.x, spot.y
+            f:SetPoint("CENTER", UIParent, "CENTER", x, y)
+            f.x, f.y = x, y
             f:SetRotation(f.flower and 0 or math.rad(spot.ang - 90))   -- a leaf lies along the branch
+            gaps[i] = { ang = spot.ang, x = x, y = y }
+        else
+            gaps[i] = { ang = (i - 1) * 360 / BEATS }
         end
         f:SetShown(f.room)
     end
@@ -2656,7 +2703,8 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         -- a new form: its own ring (in a fight the secure snippet has moved the buttons already)
         C_Timer.After(0, function()
             pcall(ns.ApplyForm)
-            if not InCombatLockdown() then Place(t) end
+            -- the sprigs are plain textures, so they follow the new form's icons even in a fight
+            if not InCombatLockdown() then Place(t) else ns.PlaceSprigs(t) ns.PlaceLiving(t) end
             ns.Refresh()
             ns.UpdateButtons()
         end)

@@ -1110,7 +1110,7 @@ def main():
                 for (ox, oy, r, what) in ((b.x, b.y, w / 2, "face"), (b.x, b.y - w / 2 + 1, 0.013 * 1080, "key plate"),
                                           (b.x + w / 2 - 2, b.y + w / 2 - 2, 0.011 * 1080, "rank")):
                     d = ((f.x - ox) ** 2 + (f.y - oy) ** 2) ** 0.5
-                    assert d >= f.w / 2 + r - 0.5, ("a sprig over a " + what, b.entry.name, d)
+                    assert d >= f.w / 2 + r + 0.004 * 1080 - 0.5, ("a sprig over or touching a " + what, b.entry.name, d)
     print("leaves and moonflowers sit between the icons; the cog sits by the minimap with talents in its orbit")
 
 
