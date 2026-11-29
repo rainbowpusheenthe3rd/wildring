@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New utility icons that say what they are: a folded map, the quest "!", a backpack, your kaldorei head and shoulders, a spellbook, and a moonstone cog for the game menu, each made of druid materials (a vine road, a fern curl, a woven pack with an acorn clasp). The moon shows four of them cleanly, with no rings inside its ring.
 - Fishing leaves your main caster bar for the first empty slot on the bottom-left bar (Kingfisher's key and a double right-click cast it), and Fishing, Find Herbs, Find Minerals, Hearthstone, Cooking and First Aid no longer count towards the ring's ranking: they sit faint at its end.
 
 ## 0.1.1 (2026-11-28)
