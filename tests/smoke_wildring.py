@@ -523,12 +523,15 @@ def main():
         (ns.arcs.health.value.text, ns.arcs.power.value.text)
     assert same(G.PlayerFrame.parent, parked) and G.WildringHead.shown
     assert G.WildringHead.level.text == 26
-    # health: red, amber, yellow, light green, dark green by what's left; mana blue, brighter as it fills
+    # health: red, amber, yellow, light green, dark green by what's left; mana sky blue full, rose when low
     ra = lambda ramp, share: [round(v, 2) for v in ns.RampAt(ramp, share).values()]
     assert ra(ns.HEALTH_RAMP, 1) == [0.12, 0.58, 0.18] and ra(ns.HEALTH_RAMP, 0.5) == [1.0, 0.88, 0.2]
     assert ra(ns.HEALTH_RAMP, 0) == [0.86, 0.14, 0.1] and ra(ns.HEALTH_RAMP, 0.25) == [1.0, 0.55, 0.1]
-    low, high = ra(ns.MANA_RAMP, 0.1), ra(ns.MANA_RAMP, 0.9)
-    assert low[2] > low[0] and high[2] > high[0] and sum(high) > sum(low), "mana stays blue, brighter when full"
+    low, high = ra(ns.MANA_RAMP, 0.05), ra(ns.MANA_RAMP, 0.95)
+    assert high[2] > high[0] and low[0] > low[2], "sky blue when full, rose when low"
+    for i in range(11):                     # readable on a dark scene all the way down (29 Nov: the deep blue wasn't)
+        r, g, b = ra(ns.MANA_RAMP, i / 10)
+        assert 0.2126 * r + 0.7152 * g + 0.0722 * b >= 0.45, ("mana too dark at", i / 10, (r, g, b))
     # the ring in a fight: 42% of the height by default, and its slider
     assert abs(ns.RFight() - 0.28) < 1e-9 and abs(ns.Closing() - 0.5) < 1e-9
     G.SlashCmdList.WILDRING("options")
@@ -1112,6 +1115,27 @@ def main():
                     d = ((f.x - ox) ** 2 + (f.y - oy) ** 2) ** 0.5
                     assert d >= f.w / 2 + r + 0.004 * 1080 - 0.5, ("a sprig over or touching a " + what, b.entry.name, d)
     print("leaves and moonflowers sit between the icons; the cog sits by the minimap with talents in its orbit")
+
+    # Shift + a main-bar key casts that key's caster slot in any form; only free Shift keys, as overrides
+    lua.execute("""
+      overrides = {}
+      function SetOverrideBindingClick(owner, prio, key, name, mouse) overrides[key] = name end
+      function ClearOverrideBindings(owner) overrides = {} end
+      binds.ACTIONBUTTON1, binds.ACTIONBUTTON5, binds.ACTIONBUTTON6, binds.MULTIACTIONBAR1BUTTON4 = "1", "Q", "E", "SHIFT-E"
+      binds.MULTIACTIONBAR1BUTTON1, binds.ACTIONBUTTON2 = nil, "SHIFT-2"
+      slots[1], slots[5], slots[6] = 5176, 8921, 774
+      function GetBindingAction(k) for c, v in pairs(binds) do if v == k then return c end end return "" end
+      combat = false
+    """)
+    lua.eval('function(ns) ns.ShiftCasters() end')(ns)
+    ov = G.overrides
+    assert ov["SHIFT-1"] == "WildringCaster1" and ov["SHIFT-Q"] == "WildringCaster5", dict(ov)
+    assert ov["SHIFT-E"] is None, "Shift-E is yours (bound on the bottom bar): left alone"
+    assert ov["SHIFT-SHIFT-2"] is None, "a key that already has a modifier gets none"
+    b = G.WildringCaster5
+    assert b.attrs["type"] == "action" and b.attrs["action"] == 5, "the caster page's own slot, whatever the form"
+    assert ns.shiftKey[5] == "SHIFT-Q"
+    print("Shift + a main-bar key casts its caster spell from any form, on free Shift keys only")
 
 
 if __name__ == "__main__":

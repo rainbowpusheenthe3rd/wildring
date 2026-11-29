@@ -315,7 +315,9 @@ ns.arcs = arcs
 local curves, curvesAt
 
 -- Health by how much is left: red when nearly gone, amber, yellow, light green, dark green when full (28 Nov:
--- Luke). Mana stays blue, darker as it empties, brighter as it fills. Stops: share left, colour.
+-- Luke). Mana is sky blue when full, turning violet then rose as it empties, every stop bright enough to read on
+-- a dark scene (29 Nov: the deep blue it used to sink to was hardest to read when mana mattered most). Stops: share
+-- left, colour.
 local HEALTH_RAMP = {
     { 0.00, { 0.86, 0.14, 0.10 } },     -- red
     { 0.25, { 1.00, 0.55, 0.10 } },     -- amber
@@ -324,8 +326,10 @@ local HEALTH_RAMP = {
     { 1.00, { 0.12, 0.58, 0.18 } },     -- dark green
 }
 local MANA_RAMP = {
-    { 0.00, { 0.10, 0.16, 0.45 } },     -- deep blue
-    { 1.00, { 0.50, 0.75, 1.00 } },     -- bright blue
+    { 0.00, { 1.00, 0.45, 0.80 } },     -- rose
+    { 0.30, { 0.82, 0.52, 1.00 } },     -- violet
+    { 0.60, { 0.55, 0.65, 1.00 } },     -- periwinkle
+    { 1.00, { 0.45, 0.78, 1.00 } },     -- sky blue
 }
 ns.HEALTH_RAMP, ns.MANA_RAMP = HEALTH_RAMP, MANA_RAMP
 
@@ -935,6 +939,7 @@ local function Layout()
         end
     end
     ns.BuildEchoes(echoList)
+    pcall(ns.ShiftCasters)
     ns.ApplyForm()
     return true
 end
@@ -2716,6 +2721,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     elseif e == "DISPLAY_SIZE_CHANGED" or e == "UI_SCALE_CHANGED" then
         if InCombatLockdown() then relayoutDue = true else Layout() SetupTokens() Place(t) end
     else
+        if e == "UPDATE_BINDINGS" then pcall(ns.ShiftCasters) end   -- a key you bound or freed
         C_Timer.After(0, ns.UpdateButtons)            -- after Blizzard's buttons have taken the new page
     end
 end)
@@ -2923,7 +2929,7 @@ function ns.UpdateEchoes()
                     tex = (name and C_Spell.GetSpellTexture(name)) or tex
                 end
                 f.icon:SetTexture(tex)
-                f.key:SetText(Short((GetBindingKey(f.command))))
+                f.key:SetText(Short(ns.shiftKey[f.slot] or (GetBindingKey(f.command))))
                 if C_ActionBar.GetActionCooldownDuration and f.cd.SetCooldownFromDurationObject then
                     f.cd:SetCooldownFromDurationObject(C_ActionBar.GetActionCooldownDuration(f.slot))
                 elseif ActionButton_ApplyCooldown and C_ActionBar.GetActionCooldown then
@@ -2931,6 +2937,44 @@ function ns.UpdateEchoes()
                 end
             end)
         end
+    end
+end
+
+-- Shift + a main-bar key casts that key's caster spell from any form (29 Nov: Luke, "I can shift out of bear and
+-- cat form with Entangling Roots on Shift-F, but not many of the named caster abilities"). The main bar pages with
+-- the form, so in cat its keys are Claw and the rest; the caster page's slots 1-12 keep their numbers, though, and
+-- using one from a form drops the form first, as Shift-F's copy of Roots on a bar that doesn't page already does.
+-- Only Shift keys bound to nothing get one, as override bindings, so nothing of yours is changed or saved.
+ns.shiftKey = {}
+local shiftOwner, shiftButtons, shiftSig = CreateFrame("Frame"), {}, nil
+function ns.ShiftCasters()
+    if InCombatLockdown() or not SetOverrideBindingClick then return end
+    local want, sig = {}, {}
+    for n = 1, 12 do
+        for _, key in ipairs({ GetBindingKey("ACTIONBUTTON" .. n) }) do
+            local sk = "SHIFT-" .. key
+            if not key:find("%-") and (GetBindingAction(sk) or "") == "" and Filled(n) and not want[n] then
+                want[n] = sk
+                sig[#sig + 1] = n .. "=" .. sk
+            end
+        end
+    end
+    sig = table.concat(sig, ",")
+    if sig == shiftSig then return end                 -- setting overrides fires UPDATE_BINDINGS: no loop
+    shiftSig = sig
+    ClearOverrideBindings(shiftOwner)
+    wipe(ns.shiftKey)
+    for n, sk in pairs(want) do
+        local b = shiftButtons[n]
+        if not b then
+            b = CreateFrame("Button", "WildringCaster" .. n, UIParent, "SecureActionButtonTemplate")
+            b:SetAttribute("type", "action")
+            b:SetAttribute("action", n)
+            b:RegisterForClicks("AnyUp", "AnyDown")     -- Blizzard's SecureActionButton_OnClick acts on one edge itself
+            shiftButtons[n] = b
+        end
+        SetOverrideBindingClick(shiftOwner, false, sk, "WildringCaster" .. n, "LeftButton")
+        ns.shiftKey[n] = sk
     end
 end
 
