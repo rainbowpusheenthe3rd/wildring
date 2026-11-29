@@ -8,7 +8,8 @@ r"""Draws Wildring's textures as TGA files in art/.
 - rim.tga, glow.tga, dot.tga: a token's silver rim, a proc's soft glow, one bead of the health and power arcs.
 - The branch's living parts and the summoning tokens are copied from the mockup's drawings
   (<WILDRING_MOCKUPS>\druid_ring\icons, drawn by icons.py and buffart.py there): buff leaves, buff
-  flowers, debuff thorns, the bud scar, the moon, and map, quests, bags, character, spellbook, game menu.
+  flowers, debuff thorns, the bud scar and the moon. The utility tokens (map, quests, bags, character, spellbook,
+  game menu, and the moon's face) are drawn by utility_icons.py.
 
   uv run --no-project --with pillow python tools/wildring_art.py [preview.png]
 """
@@ -302,8 +303,8 @@ def _bell_preview(bell, glow_a, path):
 
 
 COPY = ["leaf_open", "leaf_curl", "leaf_gold", "bud_scar", "flower_clearcasting", "flower_natures_grace",
-        "flower_innervate", "thorn_curse", "thorn_poison", "moon", "map", "quests", "bags", "character",
-        "spellbook", "game_menu"]
+        "flower_innervate", "thorn_curse", "thorn_poison", "moon"]
+# map, quests, bags, character, spellbook, game_menu and the moon's face (menu) come from utility_icons.py (29 Nov)
 
 
 def grey_leaves():
@@ -326,11 +327,12 @@ def main():
     extra_thorns()
     grey_leaves()
     professions()
-    menu()
     keyring()
     for name in COPY:
         save(Image.open(MOCK / f"{name}.png").convert("RGBA"), name, 128)
     save(leaf_img(), "leaf", 64)
+    import utility_icons
+    utility_icons.main()
     print("art:", sorted(p.name for p in ART.glob("*.tga")))
 
 
