@@ -271,35 +271,24 @@ for i, side in ipairs({ { 0, 0.5 }, { 0.5, 1 } }) do
     halves[i] = Tex(art, "branch", "BORDER")
     halves[i]:SetTexCoord(side[1], side[2], 0, 1)
 end
--- The branch's leaves and moonflowers, one in each gap between neighbouring icons, leaf and flower in turn (29 Nov:
--- Luke, "position the white flowers and leaves so they're fully visible each between the icons"; they had been
--- baked into the branch at even beats, under the icons). The flowers open only out of combat.
+-- The branch's leaves and moonflowers: 48 beats round the whole branch, leaf and flower in turn, as they were baked
+-- into the branch until 29 Nov. Each sits on its beat when that's clear, otherwise at the nearest clear spot, so none
+-- covers an icon, a key circle or a rank label (29 Nov: Luke, "position the white flowers and leaves so they're fully
+-- visible", and "I just wanted them positioned", not thinned out). The flowers open only out of combat.
 local sprigs = {}
-local SPRIG_MAX, SPRIG_MIN = 0.026, 0.012      -- a sprig's size, as a share of the height; smaller gaps get none
-
---- The gaps between neighbouring icons on the ring: their middles in degrees and the room in each, in UI units.
--- Args:
---   places: List of { ang = degrees, size = the icon's width } for the icons on the branch.
---   k: The blend (0 rest, 1 fight).
--- Returns:
---   A list of { ang, room }, in order round the ring.
-function ns.Gaps(places, k)
-    local list = {}
-    for _, p in ipairs(places) do list[#list + 1] = { ang = p.ang % 360, size = p.size } end
-    table.sort(list, function(a, b) return a.ang < b.ang end)
-    local r = lerp(R_REST, RFight(), k) * H
-    local gaps = {}
-    for i, a in ipairs(list) do
-        local b = list[i + 1] or (list[1] and { ang = list[1].ang + 360, size = list[1].size })
-        local d = b and b.ang - a.ang
-        -- only neighbours on the same crescent: nothing bridges the top or bottom of the ring
-        if d and d > 0 and d <= 40 and ((a.ang > 90 and a.ang <= 270) == ((b.ang % 360) > 90 and (b.ang % 360) <= 270)) then
-            local chord = 2 * r * math.sin(math.rad(d / 2))
-            gaps[#gaps + 1] = { ang = (a.ang + d / 2) % 360, room = chord - (a.size + b.size) / 2 }
-        end
+local BEATS = 48
+local LEAF_SIZE, FLOWER_SIZE = 0.026, 0.024    -- as a share of the height: the size they were on the branch
+local SPRIG_MIN = 0.6                          -- a crowded sprig may shrink to this share of its size, then it's left out
+local SIDE = 0.008                             -- a leaf's home is this far in or out of the branch, alternating
+-- the moves a crowded sprig tries, nearest first: along the branch up to just over a beat, and in or out a little
+local MOVES = {}
+for da = -10, 10 do
+    for _, dr in ipairs({ 0, -0.006, 0.006, -0.012, 0.012, -0.018, 0.018 }) do
+        MOVES[#MOVES + 1] = { da = da, dr = dr, cost = math.abs(da) + math.abs(dr) * 250 }
     end
-    return gaps
 end
+table.sort(MOVES, function(x, y) return x.cost < y.cost end)
+
 local ART_RING = 470 / 1024    -- the branch's radius in its texture, as a share of the texture
 
 -- Health (left, by your strongest spell) and power (right): beads just inside the branch.
@@ -1430,10 +1419,13 @@ header:SetAttribute("_onstate-combat", [[
 ]])
 
 ------------------------------------------------------------------------------------------------ drawing
---- Sets a leaf or a moonflower in each gap between the icons on the branch, leaf and flower in turn round each
--- crescent, as big as the gap allows (none where it's too tight). ns.gaps keeps the gaps for the buff leaves.
+--- Sets the branch's leaves and moonflowers, each on its beat or at the nearest spot clear of everything the buttons
+-- and bells draw and of the sprigs already set. Sprigs whose beat is clear go first, so the crowded ones fit round
+-- them. ns.gaps lists where each sprig sits, for the buff leaves that take a sprig's place.
+-- Args:
+--   k: The blend (0 rest, 1 fight).
 function ns.PlaceSprigs(k)
-    local places, obstacles = {}, {}
+    local obstacles = {}
     local plate = 0.013 * H                   -- a key plate's radius (ns.Labels sizes it 0.026 of the height)
     for _, b in ipairs(proxies) do
         local e = b.entry
@@ -1446,66 +1438,76 @@ function ns.PlaceSprigs(k)
             obstacles[#obstacles + 1] = { x = x, y = y - w / 2 + 1, r = plate }
             obstacles[#obstacles + 1] = { x = x + w / 2 - 2, y = y + w / 2 - 2, r = 0.011 * H }
             obstacles[#obstacles + 1] = { x = x - w / 2 + 2, y = y + w / 2 - 2, r = 0.015 * H }
-            if not e.extra and math.abs(e.dr or 0) < 0.01 then places[#places + 1] = { ang = e.ang, size = w } end
         end
     end
     for _, f in ipairs({ bell, ns.goldBell }) do
         local x, y = At(f == bell and ns.BellAng(k) or ns.GoldBellAng(k), k)
         obstacles[#obstacles + 1] = { x = x, y = y - 0.03 * H, r = 0.035 * H }
     end
-    local gaps = ns.Gaps(places, k)
-    ns.gaps = gaps
-    for i, g in ipairs(gaps) do
+    local function fits(x, y, r)
+        for _, o in ipairs(obstacles) do
+            local d = o.r + r
+            local dx, dy = o.x - x, o.y - y
+            if dx * dx + dy * dy < d * d then return false end
+        end
+        return true
+    end
+    -- first pass: every beat whose own spot is clear; second: the rest, nearest move first, shrinking if need be
+    local spots = {}
+    for pass = 1, 2 do
+        for i = 1, BEATS do
+            if not spots[i] then
+                local flower = i % 2 == 0
+                local ang = (i - 1) * 360 / BEATS
+                local home = flower and 0 or ((i % 4 == 1) and -SIDE or SIDE)
+                local full = (flower and FLOWER_SIZE or LEAF_SIZE) * H
+                local scales = pass == 1 and { 1 } or { 1, 0.8, SPRIG_MIN }
+                local moves = pass == 1 and { MOVES[1] } or MOVES
+                local left = ang > 90 and ang <= 270
+                for _, sc in ipairs(scales) do
+                    local r = full * sc / 2 + 1
+                    for _, m in ipairs(moves) do
+                        local a = (ang + m.da) % 360
+                        local x, y = At(a, k, home + m.dr)
+                        -- a sprig stays on its own crescent: past the top or bottom, At would put it on the other
+                        if ((a > 90 and a <= 270) == left) and fits(x, y, r) then
+                            spots[i] = { ang = ang + m.da, x = x, y = y, size = full * sc, flower = flower }
+                            break
+                        end
+                    end
+                    if spots[i] then break end
+                end
+                if spots[i] then
+                    obstacles[#obstacles + 1] = { x = spots[i].x, y = spots[i].y, r = spots[i].size / 2 }
+                elseif pass == 2 then
+                    spots[i] = false
+                end
+            end
+        end
+    end
+    local gaps = {}
+    for i = 1, BEATS do
         local f = sprigs[i]
         if not f then
             f = art:CreateTexture(nil, "ARTWORK")
             sprigs[i] = f
         end
+        local spot = spots[i]
         f.flower = i % 2 == 0
         f:SetTexture(DIR .. (f.flower and "moonflower" or "sprig_leaf"))
-        local spot = ns.SprigSpot(g, obstacles, k)
-        g.ang, g.x, g.y = spot.ang, spot.x, spot.y
-        local size = math.min(SPRIG_MAX * H, 2 * (spot.clear - 2))
-        f.room = size >= SPRIG_MIN * H
-        f:SetSize(size, size)
-        f:ClearAllPoints()
-        f:SetPoint("CENTER", UIParent, "CENTER", spot.x, spot.y)
-        f.x, f.y = spot.x, spot.y
-        f:SetRotation(f.flower and 0 or math.rad(spot.ang - 90))   -- a leaf lies along the branch
+        f.room = spot and true or false
         f.claimed = nil
+        gaps[i] = spot or { ang = (i - 1) * 360 / BEATS }
+        if spot then
+            f:SetSize(spot.size, spot.size)
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", UIParent, "CENTER", spot.x, spot.y)
+            f.x, f.y = spot.x, spot.y
+            f:SetRotation(f.flower and 0 or math.rad(spot.ang - 90))   -- a leaf lies along the branch
+        end
         f:SetShown(f.room)
     end
-    for i = #gaps + 1, #sprigs do sprigs[i]:Hide() sprigs[i].room = false end
-end
-
---- The clearest spot in a gap: along the branch between the two icons and a little either side of it, the point
--- farthest from everything the buttons and bells draw (29 Nov: the gap's middle put sprigs under key plates).
--- Args:
---   g: A gap from ns.Gaps (its middle angle, and its width as room).
---   obstacles: List of circles { x, y, r } in UI units from the screen's centre.
---   k: The blend.
--- Returns:
---   { ang, x, y, clear }: the spot and its clearance (distance to the nearest obstacle's edge), in UI units.
-function ns.SprigSpot(g, obstacles, k)
-    local near = {}
-    local mx, my = At(g.ang, k)
-    for _, o in ipairs(obstacles) do
-        if (o.x - mx) ^ 2 + (o.y - my) ^ 2 < (0.13 * H) ^ 2 then near[#near + 1] = o end
-    end
-    local best
-    for da = -8, 8 do
-        for _, dr in ipairs({ 0, -0.008, 0.008, -0.016, 0.016 }) do
-            local ang = g.ang + da
-            local x, y = At(ang, k, dr)
-            local clear = math.huge
-            for _, o in ipairs(near) do
-                clear = math.min(clear, math.sqrt((o.x - x) ^ 2 + (o.y - y) ^ 2) - o.r)
-            end
-            local score = clear - math.abs(dr) * H * 0.25        -- on the branch itself when it's nearly as good
-            if not best or score > best.score then best = { ang = ang, x = x, y = y, clear = clear, score = score } end
-        end
-    end
-    return best
+    ns.gaps = gaps
 end
 ns.sprigs, ns.proxies = sprigs, proxies
 

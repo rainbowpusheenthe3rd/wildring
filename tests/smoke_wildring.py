@@ -1094,16 +1094,15 @@ def main():
     assert colours("blue") == 1 and blue.tex.rgb[3] == 1, "back to white"
     print("bells cycle colour on each click: gold yellow and orange, blue white and yellow")
 
-    # the branch's leaves and moonflowers sit in the gaps between icons, never under one
-    gaps = ns.Gaps(lua.table_from([lua.table_from({"ang": a, "size": 54}) for a in (0, 16, 32, 180, 196, 260)]), 0)
-    got = [(g.ang, round(g.room)) for g in gaps.values()]
-    assert [a for a, _ in got] == [8, 24, 188], got                    # none across the ring's top or bottom
-    assert 25 < got[0][1] < 35, "16 degrees on a 0.28 ring: about 84 between centres, 30 free"
+    # the branch's 48 leaves and moonflowers stay, each moved clear of every icon, key circle and rank label
     lua.execute("combat = false")
     ns.Place(0)
     R = 0.28 * 1080
     shown = [f for f in ns.sprigs.values() if f.room]
-    assert shown, "some sprigs show"
+    assert len(ns.sprigs) == 48 and len(shown) >= 36, ("most beats keep their sprig", len(shown))
+    for i, f in enumerate(shown):
+        for g in shown[i + 1:]:
+            assert ((f.x - g.x) ** 2 + (f.y - g.y) ** 2) ** 0.5 >= (f.w + g.w) / 2 - 0.5, "two sprigs overlap"
     for f in shown:
         for b in btn:
             if b.entry and b.shown:

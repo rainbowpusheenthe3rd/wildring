@@ -2,8 +2,8 @@ r"""Draws Wildring's textures as TGA files in art/.
 
 - branch.tga (1024): the braided branch as a full circle (two twisting strands). The addon shows it whole in
   combat and as its two halves (texture coordinates) at rest.
-- moonflower.tga, sprig_leaf.tga: one moonflower and one oak leaf, which the addon sets in the gaps between icons,
-  leaf and flower in turn (the flowers only out of combat).
+- moonflower.tga, sprig_leaf.tga: one moonflower and one oak leaf, which the addon sets at 48 beats round the branch,
+  leaf and flower in turn, each moved clear of the icons (the flowers only out of combat).
 - bellflower.tga, bell_glow.tga: the settings light, a nodding bellflower hanging off the branch by the moon, and
   the soft light round its mouth (tinted and pulsed by the addon).
 - rim.tga, glow.tga, dot.tga: a token's silver rim, a proc's soft glow, one bead of the health and power arcs.
@@ -61,7 +61,8 @@ def branch():
 def sprigs():
     """One moonflower and one branch leaf as sprites (29 Nov: Luke, "position the white flowers and leaves so
     they're fully visible each between the icons"). They were baked into branch.tga and bloom.tga at even beats,
-    which the icons, placed by meaning since that day, covered; the addon now sets one in each gap between icons.
+    which the icons, placed by meaning since that day, covered; the addon now sets each on its beat or moved
+    to the nearest clear spot.
     """
     flower = Image.open(MOCK / "moonflower.png").convert("RGBA")
     save(flower, "moonflower", 64)
