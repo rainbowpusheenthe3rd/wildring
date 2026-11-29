@@ -968,7 +968,7 @@ end
 
 ------------------------------------------------------------------------------------------------- the moon
 -- The moonstone cog, off the ring beside the minimap (29 Nov: Luke, "move the moonstone cog OFF wildring... orbit
--- the cog with the icons"; mocked and agreed that day). A secure left-click opens or closes the tokens round it,
+-- the cog with the icons"; mocked and agreed that day; a row on the top edge since). A secure left-click opens or closes the tokens,
 -- in a fight too; a right-click opens the game menu. It keeps its old name, the moon, in the code.
 local moon = CreateFrame("Button", "WildringMoon", header, "SecureHandlerClickTemplate")
 moon:SetSize(0.05 * 1080, 0.05 * 1080)
@@ -977,7 +977,6 @@ moon.tex:SetAllPoints()
 moon:RegisterForClicks("AnyUp")
 local tokens = CreateFrame("Frame", "WildringTokens", moon, "SecureHandlerBaseTemplate")
 tokens:SetAllPoints()
-tokens:SetFrameStrata("MEDIUM")       -- open, the orbit lies over the ring's nearest buttons, not under them
 tokens:Hide()
 Ref(moon, "tokens", tokens)
 moon:SetAttribute("_onclick", [[
@@ -1350,34 +1349,30 @@ for i, tk in ipairs(TOKENS) do
     tokenButtons[i] = b
 end
 
-local ORBIT_R, ORBIT_TOKEN = 0.06, 0.036     -- the tokens' orbit round the cog and their size, shares of the height
+local ROW_STEP, ROW_TOKEN = 0.039, 0.032       -- the tokens' spacing in their row and their size, shares of the height
 
---- Where the cog sits: just off the minimap's wreath, on the diagonal below it towards the nearer side of the
--- screen, clear of the coordinates under it; kept far enough in that its open orbit stays on screen. Where the
--- minimap is (Edit Mode moves it), even while it's parked; the top-left corner if the game can't say.
+--- Where the cog sits: on the top edge, just past the minimap's own top bar on the side facing the screen's centre
+-- (29 Nov: under the minimap its open orbit lay over the coordinates, the wreath and the ring's first buttons;
+-- Luke, "shitton of overlap"). Its tokens open in a row along the top edge, into the empty sky. It follows the
+-- minimap (Edit Mode moves it), even while the minimap is parked; the top-left corner if the game can't say.
 -- Returns:
---   x, y offsets from the screen's centre, in UI units.
+--   x, y offsets from the screen's centre, in UI units, and the row's direction (1 rightwards, -1 leftwards).
 function ns.HubPos()
-    local orbit = ORBIT_R * H + ORBIT_TOKEN * H / 2
-    local mx, my, mr
+    local mx, mr
     pcall(function()
-        local x, y = Minimap:GetCenter()
+        local x = Minimap:GetCenter()
         local s = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        if x and y then mx, my, mr = x * s, y * s, Minimap:GetWidth() * s / 2 end
+        if x then mx, mr = x * s, Minimap:GetWidth() * s / 2 end
     end)
-    if not mx then mx, my, mr = 0.14 * H, UIParent:GetHeight() - 0.14 * H, 0.09 * H end
-    local side = mx < UIParent:GetWidth() / 2 and -1 or 1
-    local d = mr + 0.075 * H                     -- below the coordinates' box, which hangs under the wreath
-    local x = mx + side * d * math.cos(math.rad(60))
-    local y = my - d * math.sin(math.rad(60))
-    x = math.max(orbit + 0.01 * H, math.min(UIParent:GetWidth() - orbit - 0.01 * H, x))
-    y = math.max(orbit + 0.01 * H, math.min(UIParent:GetHeight() - orbit - 0.01 * H, y))
-    return x - UIParent:GetWidth() / 2, y - UIParent:GetHeight() / 2
+    if not mx then mx, mr = 0.14 * H, 0.09 * H end
+    local dir = mx < UIParent:GetWidth() / 2 and 1 or -1
+    local x = mx + dir * (mr + 0.045 * H)
+    return x - UIParent:GetWidth() / 2, UIParent:GetHeight() / 2 - 0.02 * H, dir
 end
 
---- Points each token at its button or its line (out of combat), and sets them in an orbit round the cog.
+--- Points each token at its button or its line (out of combat), and sets them in a row beside the cog.
 local function SetupTokens()
-    local r = ORBIT_R * H
+    local _, _, dir = ns.HubPos()
     for i, b in ipairs(tokenButtons) do
         local tk = TOKENS[i]
         local target = tk[3] and _G[tk[3]]
@@ -1388,13 +1383,13 @@ local function SetupTokens()
             b:SetAttribute("type", "macro")
             b:SetAttribute("macrotext", tk[4] or "")
         end
-        local a = math.rad(90 - (i - 1) * 360 / #tokenButtons)   -- round the cog, the map at the top
-        b:SetSize(ORBIT_TOKEN * H, ORBIT_TOKEN * H)
+        b:SetSize(ROW_TOKEN * H, ROW_TOKEN * H)
         b:ClearAllPoints()
-        b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a))
+        b:SetPoint("CENTER", moon, "CENTER", dir * (0.045 + (i - 1) * ROW_STEP) * H, 0)
     end
-    moon:SetSize(0.045 * H, 0.045 * H)
+    moon:SetSize(0.034 * H, 0.034 * H)
 end
+ns.SetupTokens = SetupTokens
 
 -- In a fight nothing may move secure buttons but a secure snippet: the state driver places the ring there.
 -- The state is the form you're in, in a fight ("rest" out of one): each button's place for that form is in its
@@ -1471,7 +1466,8 @@ local function Place(k)
             end
         end
         moon:ClearAllPoints()
-        moon:SetPoint("CENTER", header, "CENTER", ns.HubPos())
+        local hx, hy = ns.HubPos()
+        moon:SetPoint("CENTER", header, "CENTER", hx, hy)
     end
     -- your head sits at the bottom inside the ring, under your buffs (which Blizzard's frame shows at -0.19)
     -- your unit, just left of you at eye level, near where the health beads sit in a fight; it stays put while

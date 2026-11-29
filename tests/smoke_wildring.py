@@ -706,18 +706,21 @@ def main():
     assert not G.WildringPanel.shown
     assert G.TargetFrame.x == 310, "the target frame stays where it was moved by hand"
 
-    # the cog: beside the minimap, off the ring; its tokens orbit it, all on screen
+    # the cog: on the top edge past the minimap's bar, off the ring; its tokens in a row into the sky
     lua.execute("Minimap = Minimap or CreateFrame('Frame', 'Minimap')")
     mm = G.Minimap
     mm.x, mm.y, mm.w, mm.h = -813, 385, 200, 200                         # top left, as in Luke's 29 Nov shot
     lua.execute("Minimap.GetEffectiveScale = function() return 1 end UIParent.GetEffectiveScale = function() return 1 end")
-    hx, hy = ns.HubPos()
-    assert hx < -700 and hy < 385 - 100, (hx, hy)
-    assert ((hx + 813) ** 2 + (hy - 385) ** 2) ** 0.5 > 100 + 0.045 * 1080 / 2, "clear of the map"
-    orbit = 0.06 * 1080 + 0.036 * 1080 / 2
-    assert hx - orbit > -960 and hy + orbit < 540, "the open orbit stays on screen"
+    hx, hy, d = ns.HubPos()
+    assert d == 1 and abs(hx - (-813 + 100 + 0.045 * 1080)) < 1e-6 and abs(hy - (540 - 0.02 * 1080)) < 1e-6, (hx, hy)
+    lua.execute("combat = false")
+    ns.SetupTokens()
+    toks = [G["WildringToken%d" % i] for i in range(1, len(ns.TOKENS) + 1)]
+    xs = [hx + tk.x for tk in toks]
+    assert all(b - a > 0.032 * 1080 for a, b in zip(xs, xs[1:])), "a row, rightwards, no token on another"
+    assert all(tk.y == 0 for tk in toks) and xs[-1] < 0, "along the top edge, into the empty sky"
     mm.x = 813                                                            # moved to the top right: it follows
-    assert ns.HubPos()[0] > 700
+    assert abs(ns.HubPos()[0] - (813 - 100 - 0.045 * 1080)) < 1e-6 and ns.HubPos()[2] == -1
     mm.x = -813
     lua.execute("combat = false")
     ns.Place(0)

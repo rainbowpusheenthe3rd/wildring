@@ -6,7 +6,7 @@
 - Debuffs sit to the left of your head, buffs to the right, matching the ring's sides.
 - Incoming heals are back: a slim health bar under your numbers shows your own heals on the way in pale green and others' in teal, as the default player frame does.
 - A golden bellflower on the moon's other side: left-click for Find Herbs, right-click for Find Minerals. It glows while either is on.
-- The menu moon leaves the ring: a moonstone cog now sits just off the minimap's wreath, below its coordinates (it follows the minimap if you move it). Left-click it and the tokens orbit it: map, quests, bags, character, spellbook, professions and, new, talents. Right-click it for the game menu. The settings panel is on the white bellflower and /wildring options.
+- The menu moon leaves the ring: a moonstone cog now sits on the top edge, just past the minimap's top bar (it follows the minimap if you move it). Left-click it and the tokens open in a row along the top edge: map, quests, bags, character, spellbook, talents (new) and professions. Right-click it for the game menu. The settings panel is on the white bellflower and /wildring options.
 - The branch's leaves and white moonflowers sit in the gaps between icons, one in each, leaf and flower in turn, so none hides under an icon; a long buff's leaf takes the gap nearest its old place. The flowers still close in a fight.
 - Each click turns a bellflower to its next colour, remembered: the golden one between yellow and orange, the settings one between white and yellow.
 - A mana bar under it, in every form, so in cat and bear you still see what's left to heal with; while you cast, the spell's cost shows as a paler stretch at its end.
