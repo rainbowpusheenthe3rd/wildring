@@ -78,6 +78,79 @@ local UTILITY = {
     ["Challenging Roar"] = true, ["Feral Charge"] = true, ["Frenzied Regeneration"] = true,
 }
 ns.UTILITY = UTILITY
+-- The caster ring by meaning (29 Nov: "apply a similar sort of thinking to both the sides and the groups within
+-- them", as the inner rings do). Each side has a job: the left is the fight, the right keeps you alive. Within a
+-- side each group has a stretch of the ring: the main group at eye level and down, the next group below it, the
+-- third above eye level; forms at the very bottom. Use orders the spells inside a group (most used nearest eye
+-- level) and sets their brightness, so a spell's place stops shuffling as your habits change. A full stretch
+-- spills onto the rest of its side, then the other side. Spells not named count as damage; out-of-fight spells
+-- (Fishing, Hearthstone...) sit faint at the bottom of the left. A class without a table keeps the use order.
+local GROUPS = {
+    DRUID = {
+        { side = "L", at = "below", spells = { "Wrath", "Starfire", "Moonfire" } },                  -- direct damage
+        { side = "L", at = "below", spells = { "Insect Swarm", "Hurricane" } },                     -- over time, area
+        { side = "L", at = "above", spells = { "Entangling Roots", "Hibernate", "Faerie Fire", "Soothe Animal",
+                                               "Nature's Grasp" } },                                 -- control
+        { side = "R", at = "below", spells = { "Regrowth", "Healing Touch", "Swiftmend" } },        -- direct heals
+        { side = "R", at = "below", spells = { "Rejuvenation", "Tranquility", "Lifebloom" } },       -- heals over time
+        { side = "R", at = "above", spells = { "Remove Curse", "Cure Poison", "Abolish Poison", "Barkskin", "Innervate",
+                                               "Thorns", "Mark of the Wild", "Gift of the Wild", "Rebirth",
+                                               "Nature's Swiftness", "Omen of Clarity" } },          -- cleanse, protect
+        { side = "R", at = "bottom", spells = { "Travel Form", "Aquatic Form", "Bear Form", "Dire Bear Form",
+                                                "Cat Form", "Moonkin Form", "Dash", "Teleport: Moonglade" } },  -- go
+    },
+}
+ns.GROUPS = GROUPS
+-- each side's stretches, nearest eye level first (180 is level on the left, 0 on the right; lower is further down)
+local SIDE_SLOTS = {
+    L = { below = { 180, 196, 212, 228, 244, 260 }, above = { 164, 148, 132, 116, 100 } },
+    R = { below = { 0, 344, 328, 312, 296, 280 }, above = { 16, 32, 48, 64, 80 } },
+}
+ns.SIDE_SLOTS = SIDE_SLOTS
+
+--- The caster ring's angles by group.
+-- Args:
+--   list: the ring's spells in rank order (most used first), each { name = , faint = }.
+--   class: the class token ("DRUID").
+-- Returns:
+--   a list of angles in the same order, or nil for a class with no groups.
+function ns.GroupAngles(list, class)
+    local groups = GROUPS[class or ""]
+    if not groups then return nil end
+    local gi, specs = {}, {}
+    for g, spec in ipairs(groups) do
+        specs[g] = spec
+        for _, n in ipairs(spec.spells) do gi[n] = g end
+    end
+    local OTHER, OUT = #groups + 1, #groups + 2
+    specs[OTHER] = { side = "L", at = "below" }
+    specs[OUT] = { side = "L", at = "bottom" }
+    local order = {}
+    for i, x in ipairs(list) do order[i] = { i = i, g = x.faint and OUT or gi[x.name or ""] or OTHER } end
+    table.sort(order, function(a, b)
+        if a.g ~= b.g then return a.g < b.g end
+        return a.i < b.i
+    end)
+    local used, out = {}, {}
+    local function take(side, at)
+        local s = SIDE_SLOTS[side]
+        local seq = s[at]
+        if at == "bottom" then
+            seq = {}
+            for k = #s.below, 1, -1 do seq[#seq + 1] = s.below[k] end
+        end
+        for _, a in ipairs(seq) do if not used[a] then return a end end
+    end
+    for _, o in ipairs(order) do
+        local sp = specs[o.g]
+        local other = sp.side == "L" and "R" or "L"
+        local rest = sp.at == "above" and "below" or "above"
+        local a = take(sp.side, sp.at) or take(sp.side, rest) or take(other, sp.at) or take(other, rest)
+        if a then used[a] = true end
+        out[o.i] = a
+    end
+    return out
+end
 -- Rank tiers: opacity in a fight, and size as a share of the screen's height.
 local function Tier(rank) return rank <= 2 and 1 or rank <= 6 and 2 or rank <= 10 and 3 or 4 end
 local OPACITY = { 0.8, 0.34, 0.2, 0.07 }
@@ -746,6 +819,7 @@ local function Layout()
         end)
         -- the spells on the ring, by rank; then each lower rank as a small satellite just outside its spell
         local rank, main, sats = 0, {}, {}
+        local casterList = {}
         local inner, iL, iR = f == "cat" or f == "bear", 0, 0
         for _, x in ipairs(found) do
             if not x.extra and rank < MAX then
@@ -773,6 +847,19 @@ local function Layout()
                                  command = x.e.command, ghost = x.faint, medal = "gold" }
                     placed[x.e][f] = pl
                     if x.name then main[x.name] = pl end
+                    if f == "caster" then casterList[#casterList + 1] = { e = x.e, pl = pl, name = x.name, faint = x.faint } end
+                end
+            end
+        end
+        -- the caster ring by meaning: each spell's place from its group (ns.GroupAngles); the rank above still sets
+        -- its tier. Other forms read these places through casterAng, so their ghosts sit where the caster's do.
+        if f == "caster" then
+            local angs = ns.GroupAngles(casterList, UnitClass and select(2, UnitClass("player")) or nil)
+            if angs then
+                wipe(taken)
+                for k, c in ipairs(casterList) do
+                    local a = angs[k]
+                    if a then c.pl.ang, casterAng[c.e], taken[a] = a, a, true end
                 end
             end
         end
@@ -936,6 +1023,61 @@ head.rim = Tex(head, "rim", "OVERLAY")
 head.rim:SetAllPoints()
 head.level = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 head.level:SetPoint("CENTER", head, "BOTTOMRIGHT", -4, 4)
+
+-- Incoming heals, as the default player frame shows them (29 Nov: "bring back the different-colour estimated
+-- amount"): a slim health bar under your numbers, your own heals on the way in pale green after it, others' in
+-- teal. The beads can't carry it: the amounts come sealed in a fight (UnitGetIncomingHeals: SecretReturns), and
+-- addon code may not add sealed numbers. A status bar takes them as they are (SetValue, SetMinMaxValues:
+-- SecretArguments AllowedWhenTainted, Forever's API docs), so each bar is anchored to the end of the one before
+-- (as Blizzard's UnitFrameHealPredictionBars_Update does) and the game does the adding. Heals past full are clipped.
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local function Bar(parent, r, g, b, a)
+    local s = CreateFrame("StatusBar", nil, parent)
+    s:SetStatusBarTexture(WHITE)
+    s:SetStatusBarColor(r, g, b, a or 1)
+    s:SetMinMaxValues(0, 1)
+    s:SetValue(0)
+    return s
+end
+local healBar = Bar(head, 0.35, 0.75, 0.3)
+if healBar.SetClipsChildren then healBar:SetClipsChildren(true) end
+healBar.bg = healBar:CreateTexture(nil, "BACKGROUND")
+healBar.bg:SetAllPoints()
+healBar.bg:SetColorTexture(0, 0, 0, 0.45)
+healBar.mine = Bar(healBar, 0.65, 1, 0.55, 0.9)
+healBar.others = Bar(healBar, 0.3, 0.85, 0.75, 0.8)
+ns.healBar = healBar
+local healCalc = CreateUnitHealPredictionCalculator and CreateUnitHealPredictionCalculator() or nil
+
+--- Your health and the heals on their way to you: values handed to the bars untouched.
+function ns.UpdateHealBar()
+    local ok, err = pcall(function()
+        local max = UnitHealthMax("player")
+        local w, h = healBar:GetWidth(), healBar:GetHeight()
+        healBar:SetMinMaxValues(0, max)
+        healBar:SetValue(UnitHealth("player"))
+        local mine, others = 0, 0
+        if healCalc and UnitGetDetailedHealPrediction then
+            UnitGetDetailedHealPrediction("player", "player", healCalc)
+            local _, fromMe, fromOthers = healCalc:GetIncomingHeals()
+            mine, others = fromMe, fromOthers
+        elseif UnitGetIncomingHeals then
+            mine = UnitGetIncomingHeals("player", "player") or 0      -- others' would need a sealed subtraction
+        end
+        local after = healBar:GetStatusBarTexture()
+        for _, part in ipairs({ { healBar.mine, mine }, { healBar.others, others } }) do
+            local s = part[1]
+            s:ClearAllPoints()
+            s:SetPoint("TOPLEFT", after, "TOPRIGHT", 0, 0)
+            s:SetSize(w, h)
+            s:SetMinMaxValues(0, max)
+            s:SetValue(part[2])
+            after = s:GetStatusBarTexture()
+        end
+    end)
+    if not ok and char and char.diag then char.diag.healBarError = tostring(err) end
+    healBar.ok = ok
+end
 if head.SetMouseMotionEnabled then head:SetMouseMotionEnabled(true) else head:EnableMouse(true) end
 head:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1107,6 +1249,9 @@ local function Place(k)
     arcs.health.value:SetPoint("BOTTOMLEFT", head, "RIGHT", 6, 1)
     arcs.power.value:ClearAllPoints()
     arcs.power.value:SetPoint("TOPLEFT", head, "RIGHT", 6, -1)
+    ns.healBar:SetSize(0.075 * H, 4)
+    ns.healBar:ClearAllPoints()
+    ns.healBar:SetPoint("TOPLEFT", arcs.power.value, "BOTTOMLEFT", 0, -3)
     -- the bellflower hangs off the branch beside the moon, inward (below it, at the top of the ring): on the moon's
     -- own crescent at rest, left of the moon once the ring has closed
     local bx, by = At(ns.BellAng(k), k)
@@ -1514,6 +1659,7 @@ end
 function ns.UpdateArcs()
     if not char then return end
     Diag(ns.DrawArcs)
+    ns.UpdateHealBar()
 end
 
 function ns.DrawArcs(s)
@@ -1789,9 +1935,12 @@ end
 -- can show live in a fight. Each: the frame's point, and where it goes, as shares of the height. The buffs and
 -- debuffs join your unit (28 Nov): rows just under your head and numbers. Blizzard's buff frame lines its icons
 -- up against its right edge, so it's placed by its TOPRIGHT, the row ending past your numbers.
+-- The two sides match the ring's (29 Nov): your buffs (heals over time, procs) on the right, the side that keeps
+-- you alive, under your numbers; debuffs on the left, the fight's side, their row ending just left of your head so
+-- the newest sit next to you (Blizzard's frame lines icons up against its right edge).
 local AURA_AT = {
     BuffFrame = { "TOPRIGHT", 0.12, -0.035, unit = true },       -- offsets from your head (UnitPos)
-    DebuffFrame = { "TOPRIGHT", 0.12, -0.08, unit = true },
+    DebuffFrame = { "TOPRIGHT", -0.035, 0.02, unit = true },
     TargetFrame = { "CENTER", 0, 0.23 },
 }
 local auraHome, auraHooked, auraPlacing = {}, {}, false
@@ -2079,7 +2228,7 @@ end
 local calmAt
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-                     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_AURA", "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
+                     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_AURA", "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_HEAL_PREDICTION", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT",
                      "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_USABLE",
                      "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
@@ -2153,8 +2302,11 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     elseif e == "UNIT_AURA" then
         if a1 == "player" then ns.ScanAuras() end
     elseif e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" or e == "UNIT_POWER_UPDATE" or e == "UNIT_POWER_FREQUENT" or e == "UNIT_MAXPOWER"
-        or e == "UNIT_DISPLAYPOWER" then
-        if a1 == "player" then ns.UpdateArcs() end
+        or e == "UNIT_DISPLAYPOWER" or e == "UNIT_HEAL_PREDICTION" then
+        if a1 == "player" then
+            if e ~= "UNIT_HEAL_PREDICTION" then ns.UpdateArcs() end
+            if e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" or e == "UNIT_HEAL_PREDICTION" then ns.UpdateHealBar() end
+        end
     elseif e == "UPDATE_SHAPESHIFT_FORM" or e == "UPDATE_BONUS_ACTIONBAR" then
         -- a new form: its own ring (in a fight the secure snippet has moved the buttons already)
         C_Timer.After(0, function()

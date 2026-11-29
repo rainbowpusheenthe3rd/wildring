@@ -137,7 +137,7 @@ for i = 1, 12 do
   local b = CreateFrame("CheckButton", "ActionButton" .. i) b.action = i
   local m = CreateFrame("CheckButton", "MultiBarBottomLeftButton" .. i) m.action = 60 + i
 end
-for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "MinimapCluster", "MicroMenuContainer",
+for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "DebuffFrame", "MinimapCluster", "MicroMenuContainer",
                      "BagsBar", "CharacterMicroButton", "QuestLogMicroButton", "MainMenuMicroButton",
                      "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer", "ObjectiveTrackerFrame",
                      "TargetFrame", "PlayerFrame" }) do
@@ -947,6 +947,51 @@ def main():
     i = [n for n, line in enumerate(out) if "errors this session: 3 kinds" in line]
     assert i and "3x" in out[i[0] + 1] and "Firefly.lua:400" in out[i[0] + 1], out
     print("the session error log counts each error by message, blocked actions too, and /wildring debug lists them")
+
+    # the caster ring by meaning (29 Nov): the left is the fight, the right keeps you alive; groups in stretches
+    pure = lua.eval("""function(ns)
+      local list = { { name = "Rejuvenation" }, { name = "Wrath" }, { name = "Entangling Roots" }, { name = "Moonfire" },
+                     { name = "Regrowth" }, { name = "Thorns" }, { name = "Travel Form" }, { name = "Fishing", faint = true },
+                     { name = "Insect Swarm" }, { name = "Mystery Spell" } }
+      local a = ns.GroupAngles(list, "DRUID")
+      local out = {} for i, x in ipairs(list) do out[x.name] = a[i] end
+      return out, ns.GroupAngles(list, "MAGE")
+    end""")
+    angs, mage = pure(ns)
+    assert mage is None, "a class with no table keeps the use order"
+    assert angs["Wrath"] == 180 and angs["Moonfire"] == 196, "direct damage at eye level on the left, most used first"
+    assert angs["Insect Swarm"] == 212 and angs["Mystery Spell"] == 228, "over time next, then unnamed spells as damage"
+    assert angs["Entangling Roots"] == 164, "control above eye level on the left"
+    assert angs["Regrowth"] == 0 and angs["Rejuvenation"] == 344, "direct heals at eye level on the right, then over time"
+    assert angs["Thorns"] == 16, "cleanse and protect above eye level on the right"
+    assert angs["Travel Form"] == 280, "forms at the bottom of the right"
+    assert angs["Fishing"] == 260, "out-of-fight spells faint at the bottom of the left"
+    vals = list(angs.values())
+    assert len(set(vals)) == len(vals) == 10, ("one place each", vals)
+    G.SlashCmdList.WILDRING("relayout")
+    ring = {b.entry.name: b.entry.ang for b in lua.eval("frames").values()
+            if b.entry and not b.entry.extra and b.entry.name}
+    left = set(ns.SIDE_SLOTS.L.below.values()) | set(ns.SIDE_SLOTS.L.above.values())
+    for n in ("Wrath", "Moonfire", "Starfire", "Entangling Roots"):
+        if n in ring:
+            assert ring[n] in left, (n, ring[n])
+    for n in ("Regrowth", "Rejuvenation", "Healing Touch", "Mark of the Wild", "Thorns"):
+        if n in ring:
+            assert ring[n] not in left, (n, ring[n])
+    print("the caster ring by meaning: damage and control left, heals and protection right, each group in its stretch")
+
+    # debuffs on the fight's side of your head, buffs on the other
+    db = G.DebuffFrame
+    ux, _ = lua.eval("function(ns) return ns.UnitPos() end")(ns)
+    assert db.points[1][1] == "TOPRIGHT" and db.points[1][4] < ux * 1080, (db.points[1][4], ux)
+    assert G.BuffFrame.points[1][4] > ux * 1080
+    # incoming heals: handed to the bars as they come, each anchored after the last
+    lua.execute("health, healthMax = 500, 1000 function UnitGetIncomingHeals(u, h) return h == 'player' and 120 or 200 end")
+    ns.UpdateHealBar()
+    hb = ns.healBar
+    assert hb.ok and hb.value == 500 and hb.mine.value == 120, (hb.ok, hb.value, hb.mine.value)
+    assert hb.others.value == 0, "without the calculator, others' heals can't be split off a sealed total"
+    print("debuffs left of your head, buffs right; incoming heals on a bar under your numbers")
 
 
 if __name__ == "__main__":

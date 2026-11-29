@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The caster ring is arranged by meaning, like the cat and bear rings: the left is the fight (direct damage at eye level and down, damage over time below it, control above), the right keeps you alive (direct heals at eye level and down, heals over time below, cleanse and protection above, forms at the bottom). Use still orders spells within a group and sets their brightness, so places no longer shuffle as your habits change.
+- Debuffs sit to the left of your head, buffs to the right, matching the ring's sides.
+- Incoming heals are back: a slim health bar under your numbers shows your own heals on the way in pale green and others' in teal, as the default player frame does.
 - New utility icons that say what they are: a folded map, the quest "!", a backpack, your kaldorei head and shoulders, a spellbook, and a moonstone cog for the game menu, each made of druid materials (a vine road, a fern curl, a woven pack with an acorn clasp). The moon shows four of them cleanly, with no rings inside its ring.
 - Fishing leaves your main caster bar for the first empty slot on the bottom-left bar (Kingfisher's key and a double right-click cast it), and Fishing, Find Herbs, Find Minerals, Hearthstone, Cooking and First Aid no longer count towards the ring's ranking: they sit faint at its end.
 
