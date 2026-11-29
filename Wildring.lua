@@ -304,6 +304,11 @@ for _, arc in pairs(arcs) do
     arc.text = art:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")       -- the share left, when not full
     -- the real numbers (1450 / 1500): beside your head, in the unit left of you (Place puts them there)
     arc.value = art:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    -- a 1 px black shadow, as the keys have, so the numbers read on any scene (29 Nov: Luke, low mana's numbers)
+    for _, fs in ipairs({ arc.text, arc.value }) do
+        fs:SetShadowColor(0, 0, 0, 1)
+        fs:SetShadowOffset(1, -1)
+    end
 end
 ns.arcs = arcs
 
@@ -2043,7 +2048,7 @@ function ns.ArcValues(kind, hrgb, prgb)
         end)
         if not ok then arc.value:SetText("") end
         arc.value:SetTextColor(rgb[1], rgb[2], rgb[3])
-        arc.value:SetAlpha(Op(0.85))
+        arc.value:SetAlpha(Op(1))
     end
 end
 

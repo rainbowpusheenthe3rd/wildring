@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Shift with any of your main caster keys casts that key's caster spell from cat or bear form, dropping the form first (Shift-E Rejuvenation, Shift-R Regrowth and so on), as Shift-F already did for Entangling Roots. Only Shift keys you haven't bound get one, and your own key settings aren't changed. In cat and bear, the faint caster icons inside the ring show these Shift keys.
-- Mana's colour stays readable when it's low: sky blue when full, then periwinkle, violet and rose as it empties, instead of fading to a dark navy that was hard to see when you needed it most.
+- Mana's colour stays readable when it's low: sky blue when full, then periwinkle, violet and rose as it empties, instead of fading to a dark navy that was hard to see when you needed it most. The health and mana numbers beside your head now show at full strength with a thin black shadow.
 - The caster ring is arranged by meaning, like the cat and bear rings: the left is the fight (direct damage at eye level and down, damage over time below it, control above), the right keeps you alive (direct heals at eye level and down, heals over time below, cleanse and protection above, forms at the bottom). Use still orders spells within a group and sets their brightness, so places no longer shuffle as your habits change.
 - Debuffs sit to the left of your head, buffs to the right, matching the ring's sides.
 - Incoming heals are back: a slim health bar under your numbers shows your own heals on the way in pale green and others' in teal, as the default player frame does.
