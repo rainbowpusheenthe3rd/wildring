@@ -1032,6 +1032,21 @@ def main():
     assert gb.points[1][1] == "TOP"
     print("golden bellflower: left-click herbs, right-click minerals, glowing while either is on")
 
+    # each click turns a bell to its next colour, remembered: gold yellow -> orange; blue (its own art) -> white -> yellow
+    lua.execute("tracking[1].active = false")
+    colours = lambda w: G.WildringChar.bellColour[w]
+    gb.scripts.OnClick(gb, "LeftButton")                       # the last check left it at 2 clicks' worth: read the state
+    n = colours("gold")
+    assert gb.tex.rgb[2] == ({1: 0.86, 2: 0.6}[n]), (n, gb.tex.rgb[2])
+    blue = G.WildringBell
+    lua.execute("ns_toggled = 0") ; lua.eval("function(ns) ns.TogglePanel = function() ns_toggled = ns_toggled + 1 end end")(ns)
+    G.WildringChar.bellColour.blue = None                      # earlier checks clicked it too: start fresh
+    blue.scripts.OnClick(blue)
+    assert colours("blue") == 2 and abs(blue.tex.rgb[3] - 0.35) < 1e-9 and G.ns_toggled == 1, "yellow; the panel still opens"
+    blue.scripts.OnClick(blue)
+    assert colours("blue") == 1 and blue.tex.rgb[3] == 1, "back to white"
+    print("bells cycle colour on each click: gold yellow and orange, blue white and yellow")
+
 
 if __name__ == "__main__":
     main()

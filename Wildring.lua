@@ -983,7 +983,10 @@ bell.halo:SetVertexColor(0.45, 0.95, 0.85)
 bell.tex = Tex(bell, "bellflower", "ARTWORK")
 bell.tex:SetAllPoints()
 bell:RegisterForClicks("AnyUp")
-bell:SetScript("OnClick", function() ns.TogglePanel() end)
+bell:SetScript("OnClick", function()
+    ns.CycleBell("blue")
+    ns.TogglePanel()
+end)
 bell:SetScript("OnEnter", function(self)
     ns.Hover()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -1049,7 +1052,38 @@ function ns.UpdateGoldBell()
     gold.lit = herbs or ore or false
     gold.herbs, gold.ore = herbs or false, ore or false
 end
-gold:SetScript("OnClick", function(_, button) ns.ToggleGather(GATHER[button] or GATHER.LeftButton) end)
+gold:SetScript("OnClick", function(_, button)
+    ns.CycleBell("gold")
+    ns.ToggleGather(GATHER[button] or GATHER.LeftButton)
+end)
+
+-- Each click also turns a bell to its next colour, remembered (29 Nov, relayed: "clicking the left bellflower
+-- cycle between orange and yellow ... the right bellflower cycle between white and yellow"). At rest the golden
+-- bell hangs left of the moon and the blue one right. Each colour: the petals' tint, then the glow's.
+local BELL_COLOURS = {
+    gold = { { { 1, 0.86, 0.35 }, { 1, 0.82, 0.25 } }, { { 1, 0.6, 0.2 }, { 1, 0.5, 0.15 } } },          -- yellow, orange
+    blue = { { { 0.96, 0.96, 1 }, { 0.9, 0.92, 1 } }, { { 1, 0.86, 0.35 }, { 1, 0.82, 0.25 } } },         -- white, yellow
+}
+ns.BELL_COLOURS = BELL_COLOURS
+
+--- Shows a bell in its remembered colour ("gold" or "blue").
+function ns.PaintBell(which)
+    local f = which == "gold" and gold or bell
+    local n = char and char.bellColour and char.bellColour[which] or 1
+    local c = BELL_COLOURS[which][n] or BELL_COLOURS[which][1]
+    if f.tex.SetDesaturated then f.tex:SetDesaturated(true) end
+    f.tex:SetVertexColor(c[1][1], c[1][2], c[1][3])
+    f.halo:SetVertexColor(c[2][1], c[2][2], c[2][3])
+end
+
+--- The bell's next colour.
+function ns.CycleBell(which)
+    if not char then return end
+    char.bellColour = char.bellColour or {}
+    local n = (char.bellColour[which] or 1) % #BELL_COLOURS[which] + 1
+    char.bellColour[which] = n
+    ns.PaintBell(which)
+end
 gold:SetScript("OnEnter", function(self)
     ns.Hover()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -2000,6 +2034,8 @@ function ns.Set(on)
         bell:Show()
         ns.goldBell:Show()
         ns.UpdateGoldBell()
+        ns.PaintBell("gold")
+        ns.PaintBell("blue")
         head:Show()
         ns.UpdateHead()
         ns.XpFade(true)

@@ -6,6 +6,7 @@
 - Debuffs sit to the left of your head, buffs to the right, matching the ring's sides.
 - Incoming heals are back: a slim health bar under your numbers shows your own heals on the way in pale green and others' in teal, as the default player frame does.
 - A golden bellflower on the moon's other side: left-click for Find Herbs, right-click for Find Minerals. It glows while either is on.
+- Each click turns a bellflower to its next colour, remembered: the golden one between yellow and orange, the settings one between white and yellow.
 - A mana bar under it, in every form, so in cat and bear you still see what's left to heal with; while you cast, the spell's cost shows as a paler stretch at its end.
 - New utility icons that say what they are: a folded map, the quest "!", a backpack, your kaldorei head and shoulders, a spellbook, and a moonstone cog for the game menu, each made of druid materials (a vine road, a fern curl, a woven pack with an acorn clasp). The moon shows four of them cleanly, with no rings inside its ring.
 - Fishing leaves your main caster bar for the first empty slot on the bottom-left bar (Kingfisher's key and a double right-click cast it), and Fishing, Find Herbs, Find Minerals, Hearthstone, Cooking and First Aid no longer count towards the ring's ranking: they sit faint at its end.
