@@ -194,7 +194,7 @@ def main():
     ev = lua.eval("function() for _, f in ipairs(frames) do if f.scripts.OnEvent and f.kind == 'Frame' "
                   "and f.name == nil then return f end end end")
     fire = lua.eval("function(f, ...) f.scripts.OnEvent(f, ...) end")
-    events = [f for f in lua.eval("frames").values() if f.scripts.OnEvent]
+    events = [f for f in lua.eval("frames").values() if f.scripts.OnEvent and not same(f, ns.castEvents)]
     assert len(events) == 1, len(events)
     E = events[0]
 
@@ -993,6 +993,24 @@ def main():
     assert hb.ok and hb.value == 500 and hb.mine.value == 120, (hb.ok, hb.value, hb.mine.value)
     assert hb.others.value == 0, "without the calculator, others' heals can't be split off a sealed total"
     print("debuffs left of your head, buffs right; incoming heals on a bar under your numbers")
+
+    # mana under it, in every form; while casting, the spell's cost as a paler stretch at the end
+    lua.execute("""
+      UnitPower = function(u, k) return k == 0 and 700 or 30 end
+      UnitPowerMax = function(u, k) return k == 0 and 1200 or 100 end
+      C_Spell.GetSpellPowerCost = function(id) return id == 8936 and { { type = 0, cost = 230 } } or {} end
+    """)
+    mb = ns.manaBar
+    ns.UpdateManaBar()
+    assert mb.ok and mb.value == 700 and mb.cost.value == 0, (mb.ok, mb.value, mb.cost.value)
+    ce = ns.castEvents
+    ce.scripts.OnEvent(ce, "UNIT_SPELLCAST_START", "player", "cast-guid", 8936)
+    assert mb.cost.value == 230, "Regrowth's cost shows while it's cast"
+    ce.scripts.OnEvent(ce, "UNIT_SPELLCAST_START", "target", "cast-guid", 8936)
+    assert mb.cost.value == 230, "another unit's cast changes nothing"
+    ce.scripts.OnEvent(ce, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", 8936)
+    assert mb.cost.value == 0, "the cost goes when the cast ends"
+    print("mana bar under the health bar, the cast's cost at its end while casting")
 
 
 if __name__ == "__main__":

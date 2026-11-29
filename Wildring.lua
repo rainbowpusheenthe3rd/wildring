@@ -1080,6 +1080,58 @@ function ns.UpdateHealBar()
     if not ok and char and char.diag then char.diag.healBarError = tostring(err) end
     healBar.ok = ok
 end
+
+-- Mana, the same way (29 Nov: "can we get the mana bar too?"), under the health bar and in every form, so in cat
+-- and bear you still see what's left to heal with. While you cast, what the spell will cost shows as a paler
+-- stretch at the end of the bar, as the default player frame's mana cost prediction does: a reverse-filled bar
+-- anchored to the end of your mana, holding the cost.
+local manaBar = Bar(head, 0.25, 0.5, 1)
+if manaBar.SetClipsChildren then manaBar:SetClipsChildren(true) end
+manaBar.bg = manaBar:CreateTexture(nil, "BACKGROUND")
+manaBar.bg:SetAllPoints()
+manaBar.bg:SetColorTexture(0, 0, 0, 0.45)
+manaBar.cost = Bar(manaBar, 0.75, 0.88, 1, 0.9)
+if manaBar.cost.SetReverseFill then manaBar.cost:SetReverseFill(true) end
+ns.manaBar = manaBar
+local MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
+
+--- A spell's mana cost, or 0.
+function ns.ManaCost(spellID)
+    local ok, costs = pcall(C_Spell.GetSpellPowerCost, spellID)
+    if not ok or type(costs) ~= "table" then return 0 end
+    for _, c in ipairs(costs) do
+        if c.type == MANA then return c.cost or 0 end
+    end
+    return 0
+end
+
+--- Your mana and, while casting, the cost of the cast: values handed to the bars untouched.
+function ns.UpdateManaBar()
+    local ok, err = pcall(function()
+        local max = UnitPowerMax("player", MANA)
+        manaBar:SetMinMaxValues(0, max)
+        manaBar:SetValue(UnitPower("player", MANA))
+        local c = manaBar.cost
+        c:ClearAllPoints()
+        c:SetPoint("TOPRIGHT", manaBar:GetStatusBarTexture(), "TOPRIGHT", 0, 0)
+        c:SetSize(manaBar:GetWidth(), manaBar:GetHeight())
+        c:SetMinMaxValues(0, max)
+        c:SetValue(ns.castCost or 0)
+    end)
+    if not ok and char and char.diag then char.diag.manaBarError = tostring(err) end
+    manaBar.ok = ok
+end
+local castEvents = CreateFrame("Frame")
+for _, e in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+                     "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_SUCCEEDED" }) do
+    pcall(castEvents.RegisterEvent, castEvents, e)
+end
+castEvents:SetScript("OnEvent", function(_, e, unit, _, spellID)
+    if unit ~= "player" then return end
+    ns.castCost = e == "UNIT_SPELLCAST_START" and ns.ManaCost(spellID) or nil
+    ns.UpdateManaBar()
+end)
+ns.castEvents = castEvents
 if head.SetMouseMotionEnabled then head:SetMouseMotionEnabled(true) else head:EnableMouse(true) end
 head:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1254,6 +1306,9 @@ local function Place(k)
     ns.healBar:SetSize(0.075 * H, 4)
     ns.healBar:ClearAllPoints()
     ns.healBar:SetPoint("TOPLEFT", arcs.power.value, "BOTTOMLEFT", 0, -3)
+    ns.manaBar:SetSize(0.075 * H, 4)
+    ns.manaBar:ClearAllPoints()
+    ns.manaBar:SetPoint("TOPLEFT", ns.healBar, "BOTTOMLEFT", 0, -2)
     -- the bellflower hangs off the branch beside the moon, inward (below it, at the top of the ring): on the moon's
     -- own crescent at rest, left of the moon once the ring has closed
     local bx, by = At(ns.BellAng(k), k)
@@ -1662,6 +1717,7 @@ function ns.UpdateArcs()
     if not char then return end
     Diag(ns.DrawArcs)
     ns.UpdateHealBar()
+    ns.UpdateManaBar()
 end
 
 function ns.DrawArcs(s)
