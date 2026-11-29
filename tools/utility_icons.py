@@ -10,6 +10,8 @@ the map, a fern for quests, an acorn for bags); round two kept the known shapes.
 - bags.tga: a backpack with flap and handle, woven, an acorn for its clasp.
 - character.tga: kaldorei head and shoulders, long ears swept back, glowing eyes.
 - spellbook.tga: a closed book with its spine, a leaf on the cover, a gold ribbon.
+- talents.tga: the talent tree's own shape, three nodes on branching lines, grown as a sapling: a trunk forking
+  to two glowing seed nodes, a third at its root.
 - game_menu.tga: a moonstone cog, a sheen from the top left, a crescent cut as its hole.
 - menu.tga: the moon token: map, quests, bags and character as bare symbols in a 2x2 on one disc (no rings
   within the ring).
@@ -118,6 +120,19 @@ def g_spellbook(with_disc=True):
     return im
 
 
+def g_talents(with_disc=True):
+    im, d = canvas(with_disc)
+    w = 12 * SS
+    d.line((*P(128, 196), *P(128, 132)), fill=TAN_D, width=w)                     # the trunk
+    d.line((*P(128, 140), *P(84, 86)), fill=TAN_D, width=w, joint="curve")        # and its fork
+    d.line((*P(128, 140), *P(172, 86)), fill=TAN_D, width=w, joint="curve")
+    d.polygon(leaf(128, 150, 30, 18, -math.pi / 2 - 0.9), fill=GREEN_D)
+    for x, y, r, lit in ((84, 80, 26, True), (172, 80, 26, True), (128, 196, 24, False)):
+        d.ellipse((*P(x - r, y - r), *P(x + r, y + r)), fill=GREEN if lit else GOLD, outline=SILVER, width=5 * SS)
+        d.ellipse((*P(x - r * 0.45 - 4, y - r * 0.45 - 4), *P(x - r * 0.45 + 6, y - r * 0.45 + 6)), fill=SILVER)
+    return im
+
+
 def g_game_menu(with_disc=True):
     im, d = canvas(with_disc)
     c, body = 128, (205, 214, 240, 255)
@@ -143,7 +158,7 @@ def g_moon():
 
 
 ICONS = {"map": g_map, "quests": g_quests, "bags": g_bags, "character": g_character, "spellbook": g_spellbook,
-         "game_menu": g_game_menu, "menu": g_moon}
+         "talents": g_talents, "game_menu": g_game_menu, "menu": g_moon}
 
 
 def main():

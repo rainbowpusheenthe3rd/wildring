@@ -316,13 +316,13 @@ def main():
     for b in btn:
         fx, fy = ns.At(b.entry.ang, ns.Closing(), b.entry.dr)          # half closed in a fight by default
         assert abs(b.x - fx) < 1e-6 and abs(b.y - fy) < 1e-6, (b.entry.ang, b.x, fx)
-    mx, my = ns.At(88, ns.Closing())                                   # half closed: the right crescent's top
-    assert abs(ns.Closing() - 0.5) < 1e-9 and abs(G.WildringMoon.y - my) < 1e-6 and abs(G.WildringMoon.x - mx) < 1e-6
+    assert abs(ns.Closing() - 0.5) < 1e-9
+    assert G.WildringHeader.attrs["_onstate-combat"].find("moon") < 0, "the cog is off the ring: the fight never moves it"
     # the height slider moves the ring, the secure places with it
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = false")
     G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.1)
-    assert abs(G.WildringChar.lift + 0.1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - ns.At(88, ns.Closing())[1]) < 1e-6
+    assert abs(G.WildringChar.lift + 0.1) < 1e-9
     G.WildringPanel.liftSlider.SetValue(G.WildringPanel.liftSlider, -0.06)
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = true")
@@ -534,7 +534,7 @@ def main():
     G.SlashCmdList.WILDRING("options")
     lua.execute("combat = false")
     G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 1)              # all the way: the circle
-    assert abs(ns.Closing() - 1) < 1e-9 and abs(G.WildringMoon.attrs["fy"] - (0.28 - 0.06) * 1080) < 1e-6
+    assert abs(ns.Closing() - 1) < 1e-9
     G.WildringPanel.fightSlider.SetValue(G.WildringPanel.fightSlider, 0.5)
     G.SlashCmdList.WILDRING("options")
     # a buff leaf turns through autumn: green, gold, orange, rust, dark brown
@@ -594,8 +594,14 @@ def main():
       function CloseMenus() end function CloseAllWindows() end function PlaySound() end
       SOUNDKIT = { IG_MAINMENU_OPEN = 1, IG_MAINMENU_QUIT = 2 }
     """)
-    gm = [t for t in ns.TOKENS.values() if t[1] == "game_menu"][0]
-    assert gm[3] is None and gm[4] == "/run Wildring_GameMenu()"
+    names = [t[1] for t in ns.TOKENS.values()]
+    assert "game_menu" not in names, "the cog is the game menu now (its right-click)"
+    tal = [t for t in ns.TOKENS.values() if t[1] == "talents"][0]
+    assert tal[3] == "TalentMicroButton", "talents: Forever's own micro button (Blizzard_MicroMenu, Camelot)"
+    G.WildringMoon.scripts.hookOnClick(G.WildringMoon, "RightButton")
+    assert G.menuShown, "a right-click on the cog opens the game menu"
+    G.Wildring_GameMenu()
+    assert not G.menuShown
     G.Wildring_GameMenu()
     assert G.menuShown
     G.Wildring_GameMenu()
@@ -700,7 +706,23 @@ def main():
     assert not G.WildringPanel.shown
     assert G.TargetFrame.x == 310, "the target frame stays where it was moved by hand"
 
-    # the moon: a right-click opens the panel, never the tokens
+    # the cog: beside the minimap, off the ring; its tokens orbit it, all on screen
+    lua.execute("Minimap = Minimap or CreateFrame('Frame', 'Minimap')")
+    mm = G.Minimap
+    mm.x, mm.y, mm.w, mm.h = -813, 385, 200, 200                         # top left, as in Luke's 29 Nov shot
+    lua.execute("Minimap.GetEffectiveScale = function() return 1 end UIParent.GetEffectiveScale = function() return 1 end")
+    hx, hy = ns.HubPos()
+    assert hx < -700 and hy < 385 - 100, (hx, hy)
+    assert ((hx + 813) ** 2 + (hy - 385) ** 2) ** 0.5 > 100 + 0.045 * 1080 / 2, "clear of the map"
+    orbit = 0.06 * 1080 + 0.036 * 1080 / 2
+    assert hx - orbit > -960 and hy + orbit < 540, "the open orbit stays on screen"
+    mm.x = 813                                                            # moved to the top right: it follows
+    assert ns.HubPos()[0] > 700
+    mm.x = -813
+    lua.execute("combat = false")
+    ns.Place(0)
+    assert abs(G.WildringMoon.x - hx) < 1e-6 and abs(G.WildringMoon.y - hy) < 1e-6
+    # the cog: a right-click opens the game menu, never the tokens
     body = G.WildringMoon.attrs["_onclick"]
     clicked = lua.eval("function(body, self, button) assert(loadstring('local self, button = ...\\n' .. body))(self, button) end")
     G.WildringTokens.shown = False
@@ -1046,6 +1068,23 @@ def main():
     blue.scripts.OnClick(blue)
     assert colours("blue") == 1 and blue.tex.rgb[3] == 1, "back to white"
     print("bells cycle colour on each click: gold yellow and orange, blue white and yellow")
+
+    # the branch's leaves and moonflowers sit in the gaps between icons, never under one
+    gaps = ns.Gaps(lua.table_from([lua.table_from({"ang": a, "size": 54}) for a in (0, 16, 32, 180, 196, 260)]), 0)
+    got = [(g.ang, round(g.room)) for g in gaps.values()]
+    assert [a for a, _ in got] == [8, 24, 188], got                    # none across the ring's top or bottom
+    assert 25 < got[0][1] < 35, "16 degrees on a 0.28 ring: about 84 between centres, 30 free"
+    lua.execute("combat = false")
+    ns.Place(0)
+    R = 0.28 * 1080
+    shown = [f for f in ns.sprigs.values() if f.shown]
+    assert shown, "some sprigs show"
+    for f in shown:
+        for b in btn:
+            if b.entry and abs(b.entry.dr or 0) < 0.01 and not b.entry.extra:
+                d = ((f.x - b.x) ** 2 + (f.y - b.y) ** 2) ** 0.5
+                assert d >= f.w / 2 + b.face.w / 2 - 0.5, ("a sprig under an icon", b.entry.name, d)
+    print("leaves and moonflowers sit between the icons; the cog sits by the minimap with talents in its orbit")
 
 
 if __name__ == "__main__":

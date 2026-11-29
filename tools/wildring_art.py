@@ -1,8 +1,9 @@
 r"""Draws Wildring's textures as TGA files in art/.
 
-- branch.tga (1024): the braided branch as a full circle (two twisting strands, oak leaves on the golden angle).
-  The addon shows it whole in combat and as its two halves (texture coordinates) at rest.
-- bloom.tga (1024): the moonflowers that open on the branch out of combat, on the same circle.
+- branch.tga (1024): the braided branch as a full circle (two twisting strands). The addon shows it whole in
+  combat and as its two halves (texture coordinates) at rest.
+- moonflower.tga, sprig_leaf.tga: one moonflower and one oak leaf, which the addon sets in the gaps between icons,
+  leaf and flower in turn (the flowers only out of combat).
 - bellflower.tga, bell_glow.tga: the settings light, a nodding bellflower hanging off the branch by the moon, and
   the soft light round its mouth (tinted and pulsed by the addon).
 - rim.tga, glow.tga, dot.tga: a token's silver rim, a proc's soft glow, one bead of the health and power arcs.
@@ -54,40 +55,22 @@ def branch():
             pts.append((C + r * math.cos(a), C - r * math.sin(a)))
         shade = (150, 140, 150, 255) if k == 0 else (120, 112, 128, 255)
         d.line(pts, fill=shade, width=w, joint="curve")
-    # an even rhythm, leaf then flower round the branch (28 Nov: Luke, "alternate one leaf or flower"): leaves on the
-    # even beats here, the flowers (bloom.tga, shown at rest) on the odd beats between them
-    rnd = random.Random(5)
-    src = leaf_img()
-    for i in range(BEATS // 2):
-        ang = i * 2 * 360 / BEATS
-        side = 1 if i % 2 else -1
-        a = math.radians(ang)
-        size = int(40 + rnd.random() * 6)
-        lf = src.resize((size, size), Image.LANCZOS)
-        tint = (int(40 + rnd.random() * 20), int(90 + rnd.random() * 30), int(50 + rnd.random() * 14))
-        r, g, b, al = lf.split()
-        lf = Image.merge("RGBA", (r.point(lambda v: v * tint[0] // 255), g.point(lambda v: v * tint[1] // 255),
-                                  b.point(lambda v: v * tint[2] // 255), al))
-        lf = lf.rotate(ang + 90 * side + rnd.uniform(-25, 25), resample=Image.BICUBIC, expand=True)
-        x = C + (RING + side * 14) * math.cos(a) - lf.width / 2
-        y = C - (RING + side * 14) * math.sin(a) - lf.height / 2
-        im.alpha_composite(lf, (int(x), int(y)))
     save(im, "branch")
 
 
-def bloom():
-    """Moonflowers along the branch, for when you're at rest."""
-    im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+def sprigs():
+    """One moonflower and one branch leaf as sprites (29 Nov: Luke, "position the white flowers and leaves so
+    they're fully visible each between the icons"). They were baked into branch.tga and bloom.tga at even beats,
+    which the icons, placed by meaning since that day, covered; the addon now sets one in each gap between icons.
+    """
     flower = Image.open(MOCK / "moonflower.png").convert("RGBA")
-    rnd = random.Random(11)
-    for i in range(BEATS // 2):                          # the odd beats, between the leaves
-        ang = (i * 2 + 1) * 360 / BEATS
-        a = math.radians(ang)
-        size = int(38 + rnd.random() * 6)
-        fl = flower.resize((size, size), Image.LANCZOS).rotate(rnd.random() * 72, resample=Image.BICUBIC)
-        rr = RING
-        im.alpha_composite(fl, (int(C + rr * math.cos(a) - size / 2), int(C - rr * math.sin(a) - size / 2)))
-    save(im, "bloom")
+    save(flower, "moonflower", 64)
+    lf = leaf_img()
+    r, g, b, al = lf.split()
+    tint = (95, 175, 95)
+    lf = Image.merge("RGBA", (r.point(lambda v: v * tint[0] // 255), g.point(lambda v: v * tint[1] // 255),
+                              b.point(lambda v: v * tint[2] // 255), al))
+    save(lf, "sprig_leaf", 64)
 
 
 def small():
@@ -322,7 +305,7 @@ def main():
     ART.mkdir(parents=True, exist_ok=True)
     bellflower(sys.argv[1] if len(sys.argv) > 1 else None)
     branch()
-    bloom()
+    sprigs()
     small()
     extra_thorns()
     grey_leaves()
