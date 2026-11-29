@@ -194,7 +194,8 @@ def main():
     ev = lua.eval("function() for _, f in ipairs(frames) do if f.scripts.OnEvent and f.kind == 'Frame' "
                   "and f.name == nil then return f end end end")
     fire = lua.eval("function(f, ...) f.scripts.OnEvent(f, ...) end")
-    events = [f for f in lua.eval("frames").values() if f.scripts.OnEvent and not same(f, ns.castEvents)]
+    events = [f for f in lua.eval("frames").values() if f.scripts.OnEvent and not same(f, ns.castEvents)
+              and not same(f, ns.goldBell)]
     assert len(events) == 1, len(events)
     E = events[0]
 
@@ -1011,6 +1012,25 @@ def main():
     ce.scripts.OnEvent(ce, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", 8936)
     assert mb.cost.value == 0, "the cost goes when the cast ends"
     print("mana bar under the health bar, the cast's cost at its end while casting")
+
+    # the golden bellflower: left-click herbs, right-click minerals, lit while either is on
+    lua.execute("""
+      tracking = { { name = "Find Herbs", active = false }, { name = "Track Humanoids", active = false } }
+      C_Minimap = { GetNumTrackingTypes = function() return #tracking end,
+                    GetTrackingInfo = function(i) return tracking[i] end,
+                    SetTracking = function(i, on) tracking[i].active = on end }
+    """)
+    gb = ns.goldBell
+    assert gb.shown, "shown with the ring"
+    gb.scripts.OnClick(gb, "LeftButton")
+    assert G.tracking[1].active is True and gb.lit is True and gb.herbs is True
+    gb.scripts.OnClick(gb, "LeftButton")
+    assert G.tracking[1].active is False and gb.lit is False
+    before = len(G.printed)
+    gb.scripts.OnClick(gb, "RightButton")
+    assert "don't know Find Minerals" in G.printed[len(G.printed)], "minerals unknown: it says so"
+    assert gb.points[1][1] == "TOP"
+    print("golden bellflower: left-click herbs, right-click minerals, glowing while either is on")
 
 
 if __name__ == "__main__":

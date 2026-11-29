@@ -1002,6 +1002,74 @@ ns.bell = bell
 -- crescent at rest, 10 left of it once the ring has closed (the moon sits at 88 and 90).
 function ns.BellAng(k) return k > 0.5 and 100 or 78 end
 
+-- The yellow bellflower, on the moon's other side (29 Nov: "a little bellflower other side with herbing/mining
+-- that's clickable? Make this one yellow"): left-click Find Herbs, right-click Find Minerals. It glows while
+-- either is on and is dim when both are off. The same bell, desaturated and tinted (a new image would need a client
+-- restart). Not secure, like the blue one, so it moves with the ring in a fight; it switches tracking through
+-- C_Minimap.SetTracking, which isn't protected, instead of casting the spells.
+local gold = CreateFrame("Button", "WildringGoldBell", UIParent)
+gold:SetFrameStrata("MEDIUM")
+gold.halo = Tex(gold, "bell_glow", "BACKGROUND")
+gold.halo:SetAllPoints()
+gold.halo:SetBlendMode("ADD")
+gold.halo:SetVertexColor(1, 0.82, 0.25)
+gold.tex = Tex(gold, "bellflower", "ARTWORK")
+gold.tex:SetAllPoints()
+if gold.tex.SetDesaturated then gold.tex:SetDesaturated(true) end
+gold.tex:SetVertexColor(1, 0.86, 0.35)
+gold:RegisterForClicks("AnyUp")
+local GATHER = { LeftButton = "Find Herbs", RightButton = "Find Minerals" }
+
+--- The tracking entry with this name: its index and whether it's on, or nil when you don't know it.
+function ns.Tracking(name)
+    if not (C_Minimap and C_Minimap.GetNumTrackingTypes) then return nil end
+    for i = 1, C_Minimap.GetNumTrackingTypes() or 0 do
+        local t = C_Minimap.GetTrackingInfo(i)
+        if t and t.name == name then return i, t.active == true end
+    end
+    return nil
+end
+
+--- Herbs or minerals on or off; says so when you don't know it, or when the game refuses.
+function ns.ToggleGather(name)
+    local i, on = ns.Tracking(name)
+    if not i then
+        print(("|cff8fd18fWildring:|r you don't know %s yet."):format(name))
+        return false
+    end
+    local ok = pcall(C_Minimap.SetTracking, i, not on)
+    if not ok then print(("|cff8fd18fWildring:|r the game wouldn't switch %s; try its spell."):format(name)) end
+    ns.UpdateGoldBell()
+    return ok
+end
+
+function ns.UpdateGoldBell()
+    local _, herbs = ns.Tracking("Find Herbs")
+    local _, ore = ns.Tracking("Find Minerals")
+    gold.lit = herbs or ore or false
+    gold.herbs, gold.ore = herbs or false, ore or false
+end
+gold:SetScript("OnClick", function(_, button) ns.ToggleGather(GATHER[button] or GATHER.LeftButton) end)
+gold:SetScript("OnEnter", function(self)
+    ns.Hover()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Golden bellflower")
+    GameTooltip:AddLine(("Left-click: Find Herbs (%s)"):format(gold.herbs and "on" or "off"), 1, 1, 1)
+    GameTooltip:AddLine(("Right-click: Find Minerals (%s)"):format(gold.ore and "on" or "off"), 1, 1, 1)
+    GameTooltip:Show()
+end)
+gold:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
+gold:SetScript("OnUpdate", function(self, dt)                -- breathes when tracking, a faint ember when not
+    self.phase = (self.phase or 0) + dt
+    self.halo:SetAlpha(self.lit and (0.55 + 0.3 * math.sin(self.phase * 0.9)) or 0.12)
+end)
+gold:SetScript("OnEvent", function() ns.UpdateGoldBell() end)
+pcall(gold.RegisterEvent, gold, "MINIMAP_UPDATE_TRACKING")
+gold:Hide()
+ns.goldBell = gold
+--- The golden bell's place: the blue bell's mirror across the moon.
+function ns.GoldBellAng(k) return k > 0.5 and 80 or 98 end
+
 -- Your head: the portrait from your own frame (which is parked), round, with your level, at the bottom inside the
 -- ring (28 Nov: "keep the doll head somewhere"). Mouse over it for your tooltip.
 -- A secure unit button for "player" (28 Nov: "clicking the doll head should target self"): left-click targets you,
@@ -1315,6 +1383,10 @@ local function Place(k)
     bell:SetSize(0.06 * H, 0.06 * H)
     bell:ClearAllPoints()
     bell:SetPoint("TOP", UIParent, "CENTER", bx, by)
+    local gx, gy = At(ns.GoldBellAng(k), k)
+    ns.goldBell:SetSize(0.05 * H, 0.05 * H)
+    ns.goldBell:ClearAllPoints()
+    ns.goldBell:SetPoint("TOP", UIParent, "CENTER", gx, gy)
     for _, arc in pairs(arcs) do
         for i = 1, ARC_N do
             local ang = arc.from + (arc.to - arc.from) * (i - 1) / (ARC_N - 1)
@@ -1428,6 +1500,7 @@ function ns.Refresh()
     end
     moon:SetAlpha((hovering or bloomOpen) and 1 or Op(lerp(0.45, 0.25, fight)))
     bell:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
+    ns.goldBell:SetAlpha(hovering and 1 or Op(lerp(0.6, 0.35, fight)))
     living:SetAlpha(hovering and 1 or Op(1))
     for _, f in ipairs(extras) do f:SetShown(hovering and f.slotted == true) end
     for _, f in ipairs(ns.echoes or {}) do f:SetAlpha(hovering and 1 or Op(0.4)) end
@@ -1925,6 +1998,8 @@ function ns.Set(on)
         art:Show()
         ns.keyf:Show()
         bell:Show()
+        ns.goldBell:Show()
+        ns.UpdateGoldBell()
         head:Show()
         ns.UpdateHead()
         ns.XpFade(true)
@@ -1948,6 +2023,7 @@ function ns.Set(on)
         art:Hide()
         ns.keyf:Hide()
         bell:Hide()
+        ns.goldBell:Hide()
         head:Hide()
         ns.XpFade(false)
         ns.Minimap()
