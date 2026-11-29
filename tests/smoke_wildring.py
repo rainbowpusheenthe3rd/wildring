@@ -960,7 +960,8 @@ def main():
     angs, mage = pure(ns)
     assert mage is None, "a class with no table keeps the use order"
     assert angs["Wrath"] == 180 and angs["Moonfire"] == 196, "direct damage at eye level on the left, most used first"
-    assert angs["Insect Swarm"] == 212 and angs["Mystery Spell"] == 228, "over time next, then unnamed spells as damage"
+    assert angs["Insect Swarm"] == 212, "damage over time next"
+    assert angs["Mystery Spell"] == 32, "unnamed spells (racials, items) after cleanse and protect, on the right"
     assert angs["Entangling Roots"] == 164, "control above eye level on the left"
     assert angs["Regrowth"] == 0 and angs["Rejuvenation"] == 344, "direct heals at eye level on the right, then over time"
     assert angs["Thorns"] == 16, "cleanse and protect above eye level on the right"

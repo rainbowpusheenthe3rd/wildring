@@ -83,7 +83,8 @@ ns.UTILITY = UTILITY
 -- side each group has a stretch of the ring: the main group at eye level and down, the next group below it, the
 -- third above eye level; forms at the very bottom. Use orders the spells inside a group (most used nearest eye
 -- level) and sets their brightness, so a spell's place stops shuffling as your habits change. A full stretch
--- spills onto the rest of its side, then the other side. Spells not named count as damage; out-of-fight spells
+-- spills onto the rest of its side, then the other side. Spells not named (racials, items) join the right's
+-- utility stretch, after cleanse and protect; out-of-fight spells
 -- (Fishing, Hearthstone...) sit faint at the bottom of the left. A class without a table keeps the use order.
 local GROUPS = {
     DRUID = {
@@ -97,7 +98,8 @@ local GROUPS = {
                                                "Thorns", "Mark of the Wild", "Gift of the Wild", "Rebirth",
                                                "Nature's Swiftness", "Omen of Clarity" } },          -- cleanse, protect
         { side = "R", at = "bottom", spells = { "Travel Form", "Aquatic Form", "Bear Form", "Dire Bear Form",
-                                                "Cat Form", "Moonkin Form", "Dash", "Teleport: Moonglade" } },  -- go
+                                                "Cat Form", "Moonkin Form", "Dash", "Teleport: Moonglade",
+                                                "Furbolg Form", "Shadowmeld" } },                     -- go
     },
 }
 ns.GROUPS = GROUPS
@@ -123,7 +125,7 @@ function ns.GroupAngles(list, class)
         for _, n in ipairs(spec.spells) do gi[n] = g end
     end
     local OTHER, OUT = #groups + 1, #groups + 2
-    specs[OTHER] = { side = "L", at = "below" }
+    specs[OTHER] = { side = "R", at = "above" }       -- racials, items: utility, after cleanse and protect
     specs[OUT] = { side = "L", at = "bottom" }
     local order = {}
     for i, x in ipairs(list) do order[i] = { i = i, g = x.faint and OUT or gi[x.name or ""] or OTHER } end
@@ -750,7 +752,7 @@ end
 -- Spells for out of a fight: their casts don't count and they rank last, faint, so a fishing trip can't push Fishing
 -- to eye level (28 Nov: "maybe not have fishing on the main caster bar ffs").
 local OUT_OF_FIGHT = { ["Fishing"] = true, ["Find Herbs"] = true, ["Find Minerals"] = true, ["Hearthstone"] = true,
-                  ["Cooking"] = true, ["First Aid"] = true }
+                  ["Cooking"] = true, ["First Aid"] = true, ["Basic Campfire"] = true }
 ns.OUT_OF_FIGHT = OUT_OF_FIGHT
 
 local function FormUses(form)
