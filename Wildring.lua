@@ -3687,6 +3687,7 @@ SlashCmdList.WILDRING = function(msg)
     elseif msg == "options" then ns.TogglePanel()
     elseif msg == "keys" then ns.Arrange(not ns.arranging)
     elseif msg == "suggest" then ns.Suggest()
+    elseif msg == "lang" or msg == "language" then Wildring_ToggleLanguage()
     elseif msg == "debug" then
         for _, k in ipairs({ "rest", "fight" }) do
             local d = char.diag and char.diag[k]
@@ -3736,5 +3737,93 @@ SlashCmdList.WILDRING = function(msg)
     end
 end
 
+------------------------------------------------------------------------------------------------ language
+-- The speaking language, one click (30 Nov 2026, Luke: "Can you add a toggle pls for language"): a small button
+-- above the chat menu button, the key "Switch speaking language" in Key Bindings, or /wring lang, switch between
+-- Darnassian and your faction's own language. It does what the chat box's speech-bubble menu does
+-- (ChatFrameMenuButtonMixin.SetLanguageSelected: editBox:SetGameLanguage(name, id)), on every chat window's box so
+-- the "im" chat style follows too. The game puts the default back at login and /reload, so the choice is kept in
+-- WildringChar.language and put back a moment after. Darnassian is language ID 2 (warcraft.wiki.gg/wiki/LanguageID).
+local DARNASSIAN = 2
+local langButton
+local function LanguageName(id)
+    for i = 1, (GetNumLanguages and GetNumLanguages() or 0) do
+        local name, lid = GetLanguageByIndex(i)
+        if lid == id then return name end
+    end
+end
+local function CurrentLanguage()
+    local eb = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox
+    return eb and eb.languageID
+end
+local function LabelLanguage()
+    if not langButton then return end
+    local id = CurrentLanguage()
+    local name = (id and LanguageName(id)) or (GetDefaultLanguage and GetDefaultLanguage()) or "?"
+    langButton.text:SetText(name:sub(1, 3))
+    langButton.text:SetTextColor(id == DARNASSIAN and 0.66 or 0.85, id == DARNASSIAN and 0.83 or 0.85,
+        id == DARNASSIAN and 0.62 or 0.85)
+end
+function ns.SetLanguage(id)
+    local name = LanguageName(id)
+    if not name then return false end
+    if C_ChatInfo and C_ChatInfo.CanPlayerSpeakLanguage and not C_ChatInfo.CanPlayerSpeakLanguage(id) then return false end
+    local seen = {}
+    local function Apply(eb)
+        if eb and eb.SetGameLanguage and not seen[eb] then seen[eb] = true eb:SetGameLanguage(name, id) end
+    end
+    Apply(DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox)
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do Apply(_G["ChatFrame" .. i .. "EditBox"]) end
+    LabelLanguage()
+    return true
+end
+function Wildring_ToggleLanguage()
+    local _, defaultID = GetDefaultLanguage()
+    local want = CurrentLanguage() == DARNASSIAN and defaultID or DARNASSIAN
+    if ns.SetLanguage(want) then
+        if char then char.language = want ~= defaultID and want or nil end
+        print(("|cffa8d39fWildring|r speaking %s"):format(LanguageName(want) or "?"))
+    else
+        print("|cffa8d39fWildring|r this character can't speak Darnassian")
+    end
+end
+ns.ToggleLanguage = Wildring_ToggleLanguage
+
+local function BuildLanguageButton()
+    if langButton or not CreateFrame then return end
+    local anchor = ChatFrameMenuButton or (ChatFrame1 and ChatFrame1.buttonFrame) or ChatFrame1
+    if not anchor then return end
+    langButton = CreateFrame("Button", "WildringLanguageButton", UIParent)
+    langButton:SetSize(28, 18)
+    langButton:SetFrameStrata("MEDIUM")
+    if anchor == ChatFrameMenuButton then langButton:SetPoint("BOTTOM", anchor, "TOP", 0, 2)
+    else langButton:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 2) end
+    langButton.text = langButton:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    langButton.text:SetPoint("CENTER")
+    langButton.text:SetShadowColor(0, 0, 0, 1)
+    langButton.text:SetShadowOffset(1, -1)
+    langButton:SetScript("OnClick", function() Wildring_ToggleLanguage() end)
+    langButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Speaking: " .. (LanguageName(CurrentLanguage() or 0) or "default"), 1, 1, 1)
+        GameTooltip:AddLine("Click to switch between Darnassian and your faction's language", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    langButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    LabelLanguage()
+end
+
+ns.langEvents = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "LANGUAGE_LIST_CHANGED" }) do pcall(ns.langEvents.RegisterEvent, ns.langEvents, e) end
+ns.langEvents:SetScript("OnEvent", function()
+    -- after Blizzard's own menu button has put the default back (it does so on the same events)
+    C_Timer.After(1, function()
+        pcall(BuildLanguageButton)
+        if char and char.language then pcall(ns.SetLanguage, char.language) end
+        pcall(LabelLanguage)
+    end)
+end)
+
 BINDING_HEADER_WILDRING = "Wildring"
 BINDING_NAME_WILDRING_TOGGLE = "Switch between Wildring and the default bars"
+BINDING_NAME_WILDRING_LANGUAGE = "Switch speaking language (Darnassian or your own)"

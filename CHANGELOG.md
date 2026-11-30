@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- One click to speak Darnassian: a small button above the chat menu button (or the key "Switch speaking language" in Key Bindings, or /wring lang) switches between Darnassian and your faction's language, on every chat window. Your choice is kept per character and comes back after a reload or login.
 - Out of range shows as on the default bars: a spell's key turns red when your target is out of its range, and a spell with no key shows a small dot, red when out of range. The faint caster icons in cat and bear do the same. The ring asks the game for range news once per spell, not on every update, which had lagged the game.
 - Shift with any of your main caster keys casts that key's caster spell from cat or bear form, dropping the form first (Shift-E Rejuvenation, Shift-R Regrowth and so on), as Shift-F already did for Entangling Roots. Only Shift keys you haven't bound get one, and your own key settings aren't changed. In cat and bear, the faint caster icons inside the ring show these Shift keys.
 - Mana's colour stays readable when it's low: sky blue when full, then periwinkle, violet and rose as it empties, instead of fading to a dark navy that was hard to see when you needed it most. The health and mana numbers beside your head now show at full strength with a thin black shadow.

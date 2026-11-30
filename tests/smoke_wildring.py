@@ -195,7 +195,7 @@ def main():
                   "and f.name == nil then return f end end end")
     fire = lua.eval("function(f, ...) f.scripts.OnEvent(f, ...) end")
     events = [f for f in lua.eval("frames").values() if f.scripts.OnEvent and not same(f, ns.castEvents)
-              and not same(f, ns.goldBell)]
+              and not same(f, ns.goldBell) and not same(f, ns.langEvents)]
     assert len(events) == 1, len(events)
     E = events[0]
 
@@ -1179,6 +1179,28 @@ def main():
     slots_shown = {b.delegate.action for b in btn if b.delegate}
     assert G.asks <= len(slots_shown) + 8, ("asked once per slot, not on every update", G.asks, len(slots_shown))
     print("out of range: the key turns red, a keyless slot shows a red dot, as on the default bars")
+
+    # speaking language: one toggle between Darnassian and the faction's own, on every chat box, kept per character
+    lua.execute("""
+      langs = { { "Common", 7 }, { "Darnassian", 2 } }
+      function GetNumLanguages() return #langs end
+      function GetLanguageByIndex(i) return langs[i][1], langs[i][2] end
+      function GetDefaultLanguage() return "Common", 7 end
+      C_ChatInfo = { CanPlayerSpeakLanguage = function(id) return id == 7 or id == 2 end }
+      NUM_CHAT_WINDOWS = 2
+      local function Box() return { SetGameLanguage = function(self, n, id) self.language, self.languageID = n, id end } end
+      ChatFrame1EditBox, ChatFrame2EditBox = Box(), Box()
+      DEFAULT_CHAT_FRAME = { editBox = ChatFrame1EditBox }
+    """)
+    G.Wildring_ToggleLanguage()
+    assert G.ChatFrame1EditBox.languageID == 2 and G.ChatFrame2EditBox.languageID == 2, "Darnassian on every box"
+    assert G.WildringChar.language == 2, "kept for this character"
+    G.Wildring_ToggleLanguage()
+    assert G.ChatFrame1EditBox.languageID == 7 and G.WildringChar.language is None, "back to Common, nothing kept"
+    lua.execute("C_ChatInfo.CanPlayerSpeakLanguage = function(id) return id == 7 end")
+    G.Wildring_ToggleLanguage()
+    assert G.ChatFrame1EditBox.languageID == 7, "a character who can't speak Darnassian stays in Common"
+    print("speaking language: one toggle between Darnassian and Common, on every chat box, kept per character")
 
 
 if __name__ == "__main__":

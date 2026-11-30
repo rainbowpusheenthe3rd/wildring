@@ -1,3 +1,4 @@
 <Bindings>
     <Binding name="WILDRING_TOGGLE" header="WILDRING">Wildring_Toggle()</Binding>
+    <Binding name="WILDRING_LANGUAGE" header="WILDRING">Wildring_ToggleLanguage()</Binding>
 </Bindings>
