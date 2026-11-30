@@ -1163,6 +1163,21 @@ def main():
     sealed = lua.eval("{ sealed = true }")
     fire(E, "ACTION_RANGE_CHECK_UPDATE", wa, sealed, True)
     assert tuple(wb.key.rgb.values()) == (1, 1, 1) and G.WildringChar.diag.range.sealed == 1, "sealed: left as it was, counted"
+    # the request may answer at once (a synchronous event): each slot is asked once, and no answer asks again
+    G.ev_frame = E
+    lua.execute("""
+      asks = 0
+      C_ActionBar.EnableActionRangeCheck = function(a, on)
+        asks = asks + 1
+        if asks > 500 then error("range asks looping") end
+        ev_frame.scripts.OnEvent(ev_frame, "ACTION_RANGE_CHECK_UPDATE", a, asks % 2 == 0, true)
+      end
+    """)
+    fire(E, "ACTIONBAR_SLOT_CHANGED", 0)
+    for _ in range(5):
+        ns.UpdateButtons()
+    slots_shown = {b.delegate.action for b in btn if b.delegate}
+    assert G.asks <= len(slots_shown) + 8, ("asked once per slot, not on every update", G.asks, len(slots_shown))
     print("out of range: the key turns red, a keyless slot shows a red dot, as on the default bars")
 
 

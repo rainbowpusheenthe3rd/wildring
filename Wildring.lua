@@ -2233,13 +2233,21 @@ end
 -- the default UI does"): the key turns red, and a slot with no key shows a dot, red out of range, hidden when the
 -- game makes no range check (no target, or a spell with no range). Blizzard's buttons ask the game for range news
 -- per slot (C_ActionBar.EnableActionRangeCheck) and get ACTION_RANGE_CHECK_UPDATE (slot, inRange, checksRange);
--- their parked buttons turn that off when hidden, so the ring asks for every slot it shows, on each update.
-ns.range = {}
+-- their parked buttons turn that off when hidden, so the ring asks for each slot it shows once, and again only
+-- after the bars change (ns.RangeReset). (30 Nov: asking on every update lagged the game, hypothesis: the request
+-- answers synchronously, and each answer recoloured the buttons, which asked again.)
+ns.range, ns.rangeOn = {}, {}
+function ns.RangeReset() ns.rangeOn = {} end
 local RANGE_DOT = "\226\151\143"          -- "●", Blizzard's RANGE_INDICATOR
 local RANGE_RED = { 1, 0.1, 0.1 }         -- Blizzard's RED_FONT_COLOR
 function ns.ApplyRange(key, action)
     if not (key and action) then return end
-    if C_ActionBar and C_ActionBar.EnableActionRangeCheck then C_ActionBar.EnableActionRangeCheck(action, true) end
+    if not ns.rangeOn[action] and C_ActionBar and C_ActionBar.EnableActionRangeCheck then
+        ns.rangeOn[action] = true
+        local d = char and char.diag
+        if d then d.rangeAsks = (d.rangeAsks or 0) + 1 end
+        C_ActionBar.EnableActionRangeCheck(action, true)
+    end
     local r = ns.range[action]
     local checks, out = r and r.checks, r and r.checks and not r.inRange
     local text = key:GetText()
@@ -2250,8 +2258,9 @@ function ns.ApplyRange(key, action)
 end
 
 --- ACTION_RANGE_CHECK_UPDATE: keep the slot's range and recolour the ring's buttons and echoes on that slot.
+local inRangeEvent
 function ns.OnRange(slot, inRange, checks)
-    if not slot then return end
+    if not slot or inRangeEvent then return end
     -- WildringChar.diag.range: events seen and how many came sealed (a sealed value can't be tested, so those
     -- leave the colour as it was); /wildring debug can show whether range news reaches the ring in a fight
     local d = char and char.diag
@@ -2263,12 +2272,17 @@ function ns.OnRange(slot, inRange, checks)
             return
         end
     end
-    ns.range[slot] ={ inRange = inRange and true or false, checks = checks and true or false }
+    local old = ns.range[slot]
+    inRange, checks = inRange and true or false, checks and true or false
+    if old and old.inRange == inRange and old.checks == checks then return end   -- no change, nothing to paint
+    ns.range[slot] = { inRange = inRange, checks = checks }
+    inRangeEvent = true
     for _, b in ipairs(proxies) do
         local d = b.places and b.delegate
-        if d and d.action == slot and b:IsShown() then ns.ApplyRange(b.key, slot) end
+        if d and d.action == slot and b:IsShown() then pcall(ns.ApplyRange, b.key, slot) end
     end
-    if ns.EchoRange then ns.EchoRange(slot) end
+    if ns.EchoRange then pcall(ns.EchoRange, slot) end
+    inRangeEvent = false
 end
 
 ------------------------------------------------------------------------------------------------ on / off
@@ -2687,6 +2701,10 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     if e == "ACTION_RANGE_CHECK_UPDATE" then             -- (slot, inRange, checksRange)
         if char and not char.off then pcall(ns.OnRange, a1, _, a3) end
         return
+    end
+    if e == "ACTIONBAR_SLOT_CHANGED" or e == "ACTIONBAR_PAGE_CHANGED" or e == "UPDATE_BONUS_ACTIONBAR"
+        or e == "UPDATE_SHAPESHIFT_FORM" then
+        ns.RangeReset()                                  -- the bars changed: ask for range on the slots again
     end
     if e == "ADDON_LOADED" then
         if a1 ~= "Wildring" then return end
