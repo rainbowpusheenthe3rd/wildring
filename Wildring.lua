@@ -2225,7 +2225,50 @@ function ns.UpdateButton(b)
                 if b.places and b.places.caster and b.places.caster.rank == 1 then pcall(ns.CooldownSeen, b, cd) end
             end
         end
+        pcall(ns.ApplyRange, b.key, action)
     end
+end
+
+-- Out of range, as the default bars show it (30 Nov 2026, Luke: "indicating when the target is in range or not like
+-- the default UI does"): the key turns red, and a slot with no key shows a dot, red out of range, hidden when the
+-- game makes no range check (no target, or a spell with no range). Blizzard's buttons ask the game for range news
+-- per slot (C_ActionBar.EnableActionRangeCheck) and get ACTION_RANGE_CHECK_UPDATE (slot, inRange, checksRange);
+-- their parked buttons turn that off when hidden, so the ring asks for every slot it shows, on each update.
+ns.range = {}
+local RANGE_DOT = "\226\151\143"          -- "●", Blizzard's RANGE_INDICATOR
+local RANGE_RED = { 1, 0.1, 0.1 }         -- Blizzard's RED_FONT_COLOR
+function ns.ApplyRange(key, action)
+    if not (key and action) then return end
+    if C_ActionBar and C_ActionBar.EnableActionRangeCheck then C_ActionBar.EnableActionRangeCheck(action, true) end
+    local r = ns.range[action]
+    local checks, out = r and r.checks, r and r.checks and not r.inRange
+    local text = key:GetText()
+    if text == nil or text == "" or text == RANGE_DOT then
+        if checks then key:SetText(RANGE_DOT) elseif text == RANGE_DOT then key:SetText("") end
+    end
+    if out then key:SetTextColor(RANGE_RED[1], RANGE_RED[2], RANGE_RED[3]) else key:SetTextColor(1, 1, 1) end
+end
+
+--- ACTION_RANGE_CHECK_UPDATE: keep the slot's range and recolour the ring's buttons and echoes on that slot.
+function ns.OnRange(slot, inRange, checks)
+    if not slot then return end
+    -- WildringChar.diag.range: events seen and how many came sealed (a sealed value can't be tested, so those
+    -- leave the colour as it was); /wildring debug can show whether range news reaches the ring in a fight
+    local d = char and char.diag
+    if d then
+        d.range = d.range or { events = 0, sealed = 0 }
+        d.range.events = d.range.events + 1
+        if issecretvalue and (issecretvalue(inRange) or issecretvalue(checks)) then
+            d.range.sealed = d.range.sealed + 1
+            return
+        end
+    end
+    ns.range[slot] ={ inRange = inRange and true or false, checks = checks and true or false }
+    for _, b in ipairs(proxies) do
+        local d = b.places and b.delegate
+        if d and d.action == slot and b:IsShown() then ns.ApplyRange(b.key, slot) end
+    end
+    if ns.EchoRange then ns.EchoRange(slot) end
 end
 
 ------------------------------------------------------------------------------------------------ on / off
@@ -2635,11 +2678,16 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISA
                      "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
                      "UI_SCALE_CHANGED", "UPDATE_BINDINGS", "UNIT_PORTRAIT_UPDATE", "PLAYER_LEVEL_UP",
-                     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LEARNED_SPELL_IN_TAB" }) do
+                     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LEARNED_SPELL_IN_TAB",
+                     "ACTION_RANGE_CHECK_UPDATE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local relayoutDue
 ev:SetScript("OnEvent", function(_, e, a1, _, a3)
+    if e == "ACTION_RANGE_CHECK_UPDATE" then             -- (slot, inRange, checksRange)
+        if char and not char.off then pcall(ns.OnRange, a1, _, a3) end
+        return
+    end
     if e == "ADDON_LOADED" then
         if a1 ~= "Wildring" then return end
         WildringChar = WildringChar or {}
@@ -2923,6 +2971,13 @@ function ns.PlaceEchoes(k)
     end
 end
 
+--- An echo on this caster-page slot: its key's range colour.
+function ns.EchoRange(slot)
+    for _, f in ipairs(echoes) do
+        if f.slot == slot and f:IsShown() then pcall(ns.ApplyRange, f.key, slot) end
+    end
+end
+
 --- The echoes' icons, cooldowns and keys, read from the caster page's own slots.
 function ns.UpdateEchoes()
     for _, f in ipairs(echoes) do
@@ -2935,6 +2990,7 @@ function ns.UpdateEchoes()
                 end
                 f.icon:SetTexture(tex)
                 f.key:SetText(Short(ns.shiftKey[f.slot] or (GetBindingKey(f.command))))
+                ns.ApplyRange(f.key, f.slot)
                 if C_ActionBar.GetActionCooldownDuration and f.cd.SetCooldownFromDurationObject then
                     f.cd:SetCooldownFromDurationObject(C_ActionBar.GetActionCooldownDuration(f.slot))
                 elseif ActionButton_ApplyCooldown and C_ActionBar.GetActionCooldown then

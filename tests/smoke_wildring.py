@@ -1137,6 +1137,34 @@ def main():
     assert ns.shiftKey[5] == "SHIFT-Q"
     print("Shift + a main-bar key casts its caster spell from any form, on free Shift keys only")
 
+    # out of range, as the default bars show it: the key turns red; a slot with no key shows a dot while checked
+    lua.execute("""
+      enabled = {}
+      C_ActionBar.EnableActionRangeCheck = function(a, on) enabled[a] = on end
+      function issecretvalue(v) return type(v) == "table" and v.sealed end
+    """)
+    paint = lua.eval("function(k) k.rgb = {1, 1, 1} function k:SetTextColor(r, g, b) self.rgb = {r, g, b} end end")
+    for b in btn:
+        paint(b.key)
+    ns.UpdateButtons()
+    wb, sb = by_name["Wrath"], by_name["Starfire"]
+    wa, sa = wb.delegate.action, sb.delegate.action
+    assert G.enabled[wa] and G.enabled[sa], "the ring asks for range news on its slots"
+    fire(E, "ACTION_RANGE_CHECK_UPDATE", wa, False, True)
+    assert tuple(wb.key.rgb.values()) == (1, 0.1, 0.1) and wb.key.text == "1", "out of range: the key is red"
+    fire(E, "ACTION_RANGE_CHECK_UPDATE", wa, True, True)
+    assert tuple(wb.key.rgb.values()) == (1, 1, 1), "back in range: white again"
+    fire(E, "ACTION_RANGE_CHECK_UPDATE", sa, False, True)
+    assert sb.key.text == "●" and tuple(sb.key.rgb.values()) == (1, 0.1, 0.1), "no key: a red dot"
+    fire(E, "ACTION_RANGE_CHECK_UPDATE", sa, False, False)
+    assert sb.key.text == "", "no range check (no target): the dot goes"
+    ns.UpdateButtons()
+    assert sb.key.text == "" and wb.key.text == "1", "an update keeps keys and clears no-check dots"
+    sealed = lua.eval("{ sealed = true }")
+    fire(E, "ACTION_RANGE_CHECK_UPDATE", wa, sealed, True)
+    assert tuple(wb.key.rgb.values()) == (1, 1, 1) and G.WildringChar.diag.range.sealed == 1, "sealed: left as it was, counted"
+    print("out of range: the key turns red, a keyless slot shows a red dot, as on the default bars")
+
 
 if __name__ == "__main__":
     main()
