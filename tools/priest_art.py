@@ -33,10 +33,17 @@ SS = 2               # the ring is drawn at twice the size, then shrunk
 
 # spec: its raws' name prefix, the background they sit on, ring band half-width (px at 1024), glow colour
 SPECS = {
-    "shadow": {"raw": "shadow", "bg": "white", "half": 30, "glow": (120, 60, 200)},
+    "shadow": {"raw": "shadow", "bg": "white", "half": 30, "glow": (120, 60, 200),
+               "ring": 430},     # its wobble and violet glow ran to the texture's edge at 470 (SKINS.shadow.ring)
     "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240)},
-    "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214)},
+    "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214),
+             # 1 Dec, Luke's screenshot: the rays ran off the texture (cut square in game) and the roses, about 10 px on
+             # screen, were lost white on white. A smaller ring leaves the rays room; keeping the trim's middle rows
+             # makes the roses fill the band; a grey stretch gives their folds shadow. Wildring.lua's SKINS.holy.ring
+             # must match "ring".
+             "ring": 400, "keep": 0.62, "stretch": 1.5},
 }
+EDGE = 508           # nothing may be inked beyond this radius: the game cuts a texture's edge square
 
 
 def key(path, bg, solid=False):
@@ -109,11 +116,17 @@ def ring(strip, spec, name):
     s = SPECS[name]
     rows = np.nonzero(strip[..., 3].max(axis=1) > 0.1)[0]          # the trim fills only a band of the render
     strip = strip[max(0, rows[0] - 2): rows[-1] + 3] if len(rows) else strip
-    if name == "discipline":                         # grey roses on grey cotton: stretch the greys so they show
+    if s.get("keep"):                                # the trim's middle rows only: bigger roses across the band
+        h = strip.shape[0]
+        cut = int(h * (1 - s["keep"]) / 2)
+        strip = strip[cut: h - cut]
+    stretch = s.get("stretch", 1.6 if name == "discipline" else 0)
+    if stretch:                                      # pale roses on pale cloth: stretch the greys so they show
         lum = strip[..., :3].mean(axis=2, keepdims=True)
         mid = float(np.median(lum[strip[..., 3] > 0.5]))
-        g = np.clip((lum - mid) * 1.6 + mid, 0, 1)      # neutral: stretching each channel tinted it brown
+        g = np.clip((lum - mid) * stretch + mid, 0, 1)  # neutral: stretching each channel tinted it brown
         strip = np.concatenate([g, g, g * 1.04, strip[..., 3:]], axis=2).clip(0, 1)
+    RING = s.get("ring", globals()["RING"])          # noqa: N806 (a spec may draw its ring smaller, for room outside)
     period = np.concatenate([strip, strip[:, ::-1]], axis=1)       # strip + mirror: both joins match
     ph, pw = period.shape[:2]
     n = N * SS
@@ -163,6 +176,10 @@ def ring(strip, spec, name):
         rays = rays.filter(ImageFilter.GaussianBlur(1.2))
         im = Image.alpha_composite(rays, im)
         im = glow_under(im, s["glow"], 10, 1.3)
+    a = np.array(im)[..., 3]
+    yy, xx = np.mgrid[0:N, 0:N]
+    beyond = a[np.hypot(xx - N / 2, yy - N / 2) > EDGE].max()
+    assert beyond < 8, f"{name}: ink reaches the texture's edge (alpha {beyond}); the game would cut it square"
     return im
 
 

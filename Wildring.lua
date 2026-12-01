@@ -30,13 +30,14 @@ local SOUND = "Interface\\AddOns\\Wildring\\sound\\"
 -- (the rims, glows and beads stay the druid's: they carry state, and read the same in every skin)
 local PRIEST_FILES = { "branch", "sprig_leaf", "moonflower", "leaf_open_w", "leaf_curl_w", "bud_scar", "game_menu" }
 local SKINS = {
-    shadow = { dir = "priest_shadow\\", label = "Shadow: black silk lace", branch = 2.2,
+    shadow = { dir = "priest_shadow\\", label = "Shadow: black silk lace", branch = 2.2, ring = 430 / 1024,
                autumn = { { 1.00, { 0.78, 0.62, 1.00 } }, { 0.50, { 0.52, 0.30, 0.86 } }, { 0.15, { 0.62, 0.08, 0.30 } },
                           { 0.00, { 0.45, 0.02, 0.10 } } } },
     discipline = { dir = "priest_discipline\\", label = "Discipline: grey cotton", branch = 1.8,
                    autumn = { { 1.00, { 0.96, 0.96, 0.98 } }, { 0.50, { 0.70, 0.71, 0.75 } }, { 0.15, { 0.66, 0.12, 0.16 } },
                               { 0.00, { 0.45, 0.04, 0.08 } } } },
-    holy = { dir = "priest_holy\\", label = "Holy: white satin", branch = 2.0,
+    -- ring: its texture's ring is drawn smaller than the druid's (470), to leave the rays room (priest_art.py "ring")
+    holy = { dir = "priest_holy\\", label = "Holy: white satin", branch = 2.0, ring = 400 / 1024,
              autumn = { { 1.00, { 1.00, 1.00, 1.00 } }, { 0.50, { 1.00, 0.90, 0.62 } }, { 0.15, { 0.80, 0.14, 0.16 } },
                         { 0.00, { 0.50, 0.04, 0.08 } } } },
 }
@@ -1672,7 +1673,7 @@ local function Place(k)
         local x0 = At(ang, k)                                  -- the half's outermost point
         local r = lerp(R_REST, RFight(), k) * H
         local cx = x0 - side * r
-        local size = r / ART_RING
+        local size = r / (skin and skin.ring or ART_RING)
         for _, x in ipairs({ halves[i] }) do
             x:SetSize(size / 2, size)
             x:ClearAllPoints()
