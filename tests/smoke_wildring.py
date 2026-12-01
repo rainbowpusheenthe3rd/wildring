@@ -1202,6 +1202,50 @@ def main():
     assert G.ChatFrame1EditBox.languageID == 7, "a character who can't speak Darnassian stays in Common"
     print("speaking language: one toggle between Darnassian and Common, on every chat box, kept per character")
 
+    # the priest: its own buffs as roses and flowers; a look per spec by talent points, Shadowform's black lace over
+    # them, a fixed look by command; the skin's sound when a fight starts, none at login, none with sounds off
+    lua.execute("""
+      played = {}
+      function PlaySoundFile(p) played[#played + 1] = p end
+      function UnitClass() return "Priest", "PRIEST" end
+      tabs, form = { 0, 0, 0 }, 0
+      function GetTalentTabInfo(i) return "Tree " .. i, 0, tabs[i] end
+      function GetShapeshiftForm() return form end
+    """)
+    ns.ApplyClass("PRIEST")
+    assert ns.LEAVES[1][1] == "Power Word: Fortitude" and len(ns.LEAVES) == 4, "the priest's long buffs"
+    assert ns.FLOWERS["Inner Focus"] and ns.FLOWERS["Clearcasting"] is None, "the priest's short buffs, not the druid's"
+    fire(E, "PLAYER_ENTERING_WORLD")
+    assert ns.skin.name == "holy" and "priest_holy" in G.WildringMoon.tex.path, "no points yet: Holy's white"
+    assert len(G.played) == 0, "no sound at login"
+    lua.execute("tabs = { 0, 5, 21 }")
+    fire(E, "CHARACTER_POINTS_CHANGED")
+    assert ns.skin.name == "shadow" and "priest_shadow" in G.WildringMoon.tex.path, "most points in Shadow"
+    assert G.played[1].endswith("priest_shadow_close.ogg"), G.played[1]
+    lua.execute("tabs = { 31, 5, 0 }")
+    fire(E, "CHARACTER_POINTS_CHANGED")
+    assert ns.skin.name == "discipline", "most points in Discipline"
+    assert ns.Art("branch").endswith("priest_discipline\\branch") and ns.Art("rim").endswith("art\\rim"), \
+        "the skin replaces the branch, never the rims that carry state"
+    lua.execute("form = 1")
+    fire(E, "UPDATE_SHAPESHIFT_FORM")
+    lua.execute("advance(0)")
+    assert ns.skin.name == "shadow", "Shadowform wears the black lace whatever the talents"
+    G.SlashCmdList.WILDRING("look holy")
+    assert ns.skin.name == "holy" and G.WildringChar.look == "holy", "a fixed look wins"
+    G.SlashCmdList.WILDRING("look auto")
+    assert ns.skin.name == "shadow" and G.WildringChar.look is None, "auto again"
+    n = len(G.played)
+    lua.execute("combat = true")
+    fire(E, "PLAYER_REGEN_DISABLED")
+    assert len(G.played) == n + 1 and G.played[n + 1].endswith("priest_shadow_close.ogg"), "a fight: the close sound"
+    G.SlashCmdList.WILDRING("sound")
+    lua.execute("combat = false")
+    fire(E, "PLAYER_REGEN_ENABLED")
+    lua.execute("advance(3.1)")
+    assert len(G.played) == n + 1, "sounds off: the calm is silent"
+    print("priest: roses and flowers for its buffs; Shadow, Discipline or Holy by talents, Shadowform, or a fixed look")
+
 
 if __name__ == "__main__":
     main()

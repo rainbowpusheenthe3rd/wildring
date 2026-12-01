@@ -96,7 +96,7 @@ Each class gets: its ring's material, its resource beads, what pages its bar (an
 | Warrior | Forged chain | Battle, Defensive, Berserker stances | Rage as embers | Banners (shouts) | Sparks |
 | Rogue | Dark cord with knots | Stealth | Energy; combo points as 5 knots | Vials (poisons) | Smoke curls |
 | Mage | Rune circle | None | Mana | Runes (armours, intellect) | Frost or flame motes |
-| Priest | Halo of light; violet in Shadowform | Shadowform | Mana | Candles | Glints |
+| Priest | Built 1 Dec: a look per spec (Shadow black silk lace, Discipline grey cotton, Holy white satin with embroidered roses); Shadowform wears the lace | None (caster ring) | Mana | Roses, crimson at the end | Eye, drop, star |
 | Paladin | Gilded halo | None | Mana | Libram pages (blessings) | Seal sigils |
 | Shaman | Four-element ring, a quadrant per element | None | Mana | Weapon imbues | Totems, each on its element's quadrant with its timer |
 | Hunter | Bow-wood and antler | None | Mana; ammo | Aspects | Pet cues, with the pet's head and beads beside yours |

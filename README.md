@@ -30,17 +30,22 @@ Early and changing quickly: built to be played with and reshaped.
   Right-click it for the same settings, among them the minimap switch: on for herbing and mining, it rests
   translucent (its own slider) and comes up full under the mouse.
 - **The XP bar stays**, faint until the mouse is over it.
+- **A priest wears its spec.** Shadow is black silk lace at the edge of madness, Discipline a thin grey cotton band
+  with a shield line, Holy white satin and embroidered roses with ordered rays of light. Shadowform always wears the
+  lace. Buffs are roses that close and turn to crimson thread; each look has its own sound as the ring closes and
+  opens. `/wildring look` chooses, and any class can try one on.
 - **One switch back.** `/wildring` swaps between this and the default interface (or bind a key: Key Bindings,
   AddOns, Wildring).
 
-Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring relayout` (place the spells again by how often you
+Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
 cast them).
 
 <details>
 <summary>Art and development</summary>
 
 The branch, its flowers, leaves, thorns and the tokens are drawn in code by `tools/wildring_art.py` (the oak leaf is
-Shan'do's). The mockups in `docs/` were laid out and rendered in Blender over a Forever screenshot.
+Shan'do's). The priest's looks start from MOSS-Image renders (Apache-2.0, made locally) of lace, cotton and
+satin, keyed and wrapped into the ring by `tools/priest_art.py`; their sounds are MOSS-SoundEffect takes. The mockups in `docs/` were laid out and rendered in Blender over a Forever screenshot.
 
 For development, link the game's folder to this repo (a directory junction, run once):
 

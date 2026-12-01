@@ -1,0 +1,290 @@
+r"""Draws Wildring's three priest skins into art/priest_<spec>/, and the priest's short-buff flowers into art/.
+
+Raw material: MOSS-Image renders (Apache-2.0) from moss_raw.py in <WILDRING_MOCKUPS>\priest_ring, one
+set per spec: a horizontal trim strip, a rose, a leaf, the top token. Each is keyed off its flat background (white
+behind dark lace and silhouettes, black behind white satin and light), then:
+
+- branch.tga (1024): the strip, mirrored into a seamless period and wrapped round the ring at the branch's radius.
+  Shadow's ring wanders a little and trails loose threads over a violet twilight glow; Discipline's is thin and exact,
+  with a faint shield line inside it; Holy's is ordered, with straight rays of light outward.
+- moonflower.tga, sprig_leaf.tga (64): the rose and the leaf, the sprigs set round the ring at rest.
+- leaf_open_w.tga, leaf_curl_w.tga (128): a long buff's rose, open and closing, pale so the addon can tint it.
+- bud_scar.tga (128): a missing buff, a ring of running stitches where its rose would be.
+- game_menu.tga (128): the token at the cog's place: an eclipse, a halo, a sunburst.
+- art/flower_inner_focus, flower_spirit_tap, flower_power_infusion (128): drawn here, a shape each (an eye, a
+  drop, a star) so they never differ by colour alone.
+
+  uv run --no-project --with pillow --with numpy python tools/priest_art.py [preview.png]
+"""
+import math
+import random
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "art"
+RAW = Path(r"<WILDRING_MOCKUPS>\priest_ring\raw")
+N = 1024
+RING = 470           # the branch's radius in branch.tga, as wildring_art.py
+SS = 2               # the ring is drawn at twice the size, then shrunk
+
+# spec: its raws' name prefix, the background they sit on, ring band half-width (px at 1024), glow colour
+SPECS = {
+    "shadow": {"raw": "shadow", "bg": "white", "half": 30, "glow": (120, 60, 200)},
+    "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240)},
+    "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214)},
+}
+
+
+def key(path, bg, solid=False):
+    """A raw render as RGBA with its flat background keyed out.
+
+    Args:
+        path: the PNG.
+        bg: "white" (dark motif: alpha from darkness) or "black" (light motif: alpha from brightness).
+        solid: an opaque material (cotton): a crisp mask and its own colours, not ink at partial alpha, which
+            made grey roses on grey ribbon the same ink.
+    Returns:
+        float array H x W x 4 in 0..1, colour unpremultiplied.
+    """
+    a = np.asarray(Image.open(path).convert("RGB"), dtype=np.float32) / 255
+    edge = np.concatenate([a[:8].reshape(-1, 3), a[-8:].reshape(-1, 3), a[:, :8].reshape(-1, 3),
+                           a[:, -8:].reshape(-1, 3)])
+    ground = np.median(edge, axis=0)
+    dist = np.sqrt(((a - ground) ** 2).sum(axis=2)) / math.sqrt(3)
+    if solid:
+        alpha = np.clip((dist - 0.05) / 0.08, 0, 1)
+        return np.dstack([a, alpha])
+    alpha = np.clip((dist - 0.06) / 0.5, 0, 1) ** 0.8
+    col = (a - (1 - alpha[..., None]) * ground) / np.maximum(alpha[..., None], 1e-3)
+    return np.dstack([np.clip(col, 0, 1), alpha])
+
+
+def to_img(x):
+    """Float RGBA (0..1) to a PIL image."""
+    return Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8), "RGBA")
+
+
+def crop_square(im, pad=0.08):
+    """Crops an RGBA image to its visible part, centred in a square with a margin."""
+    box = im.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox() or (0, 0, *im.size)
+    w, h = box[2] - box[0], box[3] - box[1]
+    s = int(max(w, h) * (1 + 2 * pad))
+    out = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    out.paste(im.crop(box), ((s - w) // 2, (s - h) // 2))
+    return out
+
+
+def pale(im, keep=0.35):
+    """The motif as pale grey keeping its shading, so a vertex colour can tint it (dark lace turns to light)."""
+    x = np.asarray(im, dtype=np.float32) / 255
+    lum = x[..., :3].mean(axis=2)
+    if lum[x[..., 3] > 0.5].mean() < 0.5:
+        lum = 1 - lum                                     # a dark motif: its threads become the light parts
+    g = 1 - keep + keep * lum
+    return to_img(np.dstack([g, g, g, x[..., 3]]))
+
+
+def grey(im):
+    """The image in greys only, alpha kept."""
+    x = np.asarray(im, dtype=np.float32) / 255
+    g = x[..., :3] @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    return to_img(np.dstack([g, g, g, x[..., 3]]))
+
+
+def glow_under(im, rgb, radius, strength=1.0):
+    """Puts a soft coloured glow under an RGBA image, from its own alpha."""
+    a = im.getchannel("A").filter(ImageFilter.GaussianBlur(radius))
+    a = a.point(lambda v: min(255, int(v * strength)))
+    g = Image.new("RGBA", im.size, (*rgb, 0))
+    g.putalpha(a)
+    return Image.alpha_composite(g, im)
+
+
+def ring(strip, spec, name):
+    """Wraps a keyed strip round the ring: its top outward, mirrored into a seamless period."""
+    s = SPECS[name]
+    rows = np.nonzero(strip[..., 3].max(axis=1) > 0.1)[0]          # the trim fills only a band of the render
+    strip = strip[max(0, rows[0] - 2): rows[-1] + 3] if len(rows) else strip
+    if name == "discipline":                         # grey roses on grey cotton: stretch the greys so they show
+        lum = strip[..., :3].mean(axis=2, keepdims=True)
+        mid = float(np.median(lum[strip[..., 3] > 0.5]))
+        g = np.clip((lum - mid) * 1.6 + mid, 0, 1)      # neutral: stretching each channel tinted it brown
+        strip = np.concatenate([g, g, g * 1.04, strip[..., 3:]], axis=2).clip(0, 1)
+    period = np.concatenate([strip, strip[:, ::-1]], axis=1)       # strip + mirror: both joins match
+    ph, pw = period.shape[:2]
+    n = N * SS
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    dx, dy = xx - n / 2, n / 2 - yy
+    r = np.sqrt(dx * dx + dy * dy) / SS
+    th = (np.arctan2(dy, dx) % (2 * math.pi)) / (2 * math.pi)
+    half = s["half"]
+    wobble = 0
+    if name == "shadow":                                             # the edge of madness: the ring wanders
+        wobble = 6 * np.sin(th * 2 * math.pi * 3 + 0.7) + 3 * np.sin(th * 2 * math.pi * 11 + 2.1)
+    v = (RING + half + wobble - r) / (2 * half)                     # 0 at the outer edge, 1 at the inner
+    # as many periods round the ring as keep the trim's own proportions (no squashed roses)
+    periods = max(2, round(2 * math.pi * RING / (pw * 2 * half / ph)))
+    u = (th * periods) % 1
+    inside = (v >= 0) & (v < 1)
+    vi = np.clip((v * (ph - 1)).astype(int), 0, ph - 1)
+    ui = np.clip((u * (pw - 1)).astype(int), 0, pw - 1)
+    out = period[vi, ui] * inside[..., None]
+    im = to_img(out).resize((N, N), Image.LANCZOS)
+    d = ImageDraw.Draw(im)
+    c = N / 2
+    if name == "shadow":                                             # loose threads, and a violet twilight under it
+        rnd = random.Random(7)
+        for _ in range(26):
+            a0 = rnd.uniform(0, 2 * math.pi)
+            pts, rr, aa = [], RING + rnd.uniform(-half, half), a0
+            for _k in range(rnd.randint(12, 30)):
+                pts.append((c + rr * math.cos(aa), c - rr * math.sin(aa)))
+                aa += rnd.uniform(0.004, 0.012)
+                rr += rnd.uniform(-2.5, 2.5) + (1.2 if rnd.random() < 0.5 else -1.2)
+            d.line(pts, fill=(14, 8, 22, 230), width=1, joint="curve")
+        im = glow_under(im, s["glow"], 14, 1.6)
+    elif name == "discipline":                                       # a shield's line inside, exact and faint
+        for rr, a in ((RING - half - 14, 90), (RING - half - 17, 40)):
+            d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=(235, 238, 248, a), width=2)
+        im = glow_under(im, s["glow"], 5, 0.45)
+    else:                                                            # ordered rays of white light, outward
+        rays = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+        rd = ImageDraw.Draw(rays)
+        for k in range(48):
+            a = 2 * math.pi * k / 48
+            long_ = 46 if k % 2 == 0 else 26
+            p0 = (c + (RING + half) * math.cos(a), c - (RING + half) * math.sin(a))
+            p1 = (c + (RING + half + long_) * math.cos(a), c - (RING + half + long_) * math.sin(a))
+            rd.line([p0, p1], fill=(255, 250, 232, 235 if k % 2 == 0 else 150), width=3)   # searing, not shy
+        rays = rays.filter(ImageFilter.GaussianBlur(1.2))
+        im = Image.alpha_composite(rays, im)
+        im = glow_under(im, s["glow"], 10, 1.3)
+    return im
+
+
+def stitch_scar(rgb=(230, 230, 236)):
+    """A missing buff: a ring of running stitches, with a needle's hole at the centre."""
+    s = 512
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c, r = s / 2, s * 0.34
+    for k in range(18):
+        a0, a1 = 2 * math.pi * k / 18, 2 * math.pi * (k + 0.55) / 18
+        pts = [(c + r * math.cos(a0 + (a1 - a0) * i / 8), c - r * math.sin(a0 + (a1 - a0) * i / 8)) for i in range(9)]
+        d.line(pts, fill=(*rgb, 235), width=14, joint="curve")
+    d.ellipse((c - 10, c - 10, c + 10, c + 10), outline=(*rgb, 200), width=5)
+    return im.resize((128, 128), Image.LANCZOS)
+
+
+def flower(kind):
+    """A short buff's flower, a shape of its own: eye (Inner Focus), drop (Spirit Tap), star (Power Infusion)."""
+    s = 512
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = s / 2
+    if kind == "inner_focus":
+        col = (226, 214, 255)
+        top = [(c + 200 * math.cos(math.pi * i / 40), c - 120 * math.sin(math.pi * i / 40)) for i in range(41)]
+        bot = [(c + 200 * math.cos(math.pi * i / 40), c + 120 * math.sin(math.pi * i / 40)) for i in range(40, -1, -1)]
+        d.polygon(top + bot, fill=(*col, 70), outline=(*col, 255), width=14)
+        d.ellipse((c - 70, c - 70, c + 70, c + 70), fill=(*col, 255))
+        d.ellipse((c - 28, c - 28, c + 28, c + 28), fill=(40, 20, 70, 255))
+    elif kind == "spirit_tap":
+        col = (180, 220, 255)
+        pts = []
+        for i in range(81):
+            t = 2 * math.pi * i / 80
+            pts.append((c + 150 * math.sin(t) * math.sin(t / 2) ** 1.3, c - 200 * math.cos(t)))   # a teardrop
+        d.polygon(pts, fill=(*col, 200), outline=(235, 245, 255, 255), width=10)
+    else:
+        col = (255, 236, 170)
+        pts = []
+        for i in range(16):
+            rr = 220 if i % 2 == 0 else 70
+            a = math.pi / 2 + 2 * math.pi * i / 16
+            pts.append((c + rr * math.cos(a), c - rr * math.sin(a)))
+        d.polygon(pts, fill=(*col, 255))
+        d.ellipse((c - 50, c - 50, c + 50, c + 50), fill=(255, 255, 245, 255))
+    im = glow_under(im, col, 22, 1.2)
+    return im.resize((128, 128), Image.LANCZOS)
+
+
+def save(im, folder, name, size=None):
+    """Writes an RGBA image as a TGA under art/ (folder "" for art itself)."""
+    if size:
+        im = im.resize((size, size), Image.LANCZOS)
+    out = ART / folder
+    out.mkdir(parents=True, exist_ok=True)
+    im.save(out / f"{name}.tga")
+
+
+def spec_set(name):
+    """Every file of one spec's skin; returns them by name for the preview."""
+    s, files = SPECS[name], {}
+    strip = key(RAW / f"{s['raw']}_strip.png", s["bg"], s.get("solid", False))
+    files["branch"] = ring(strip, s, name)
+    rose = crop_square(to_img(key(RAW / f"{s['raw']}_rose.png", s["bg"], s.get("solid", False))))
+    leaf = crop_square(to_img(key(RAW / f"{s['raw']}_leaf.png", s["bg"], s.get("solid", False))))
+    rose, leaf = grey(rose), grey(leaf)                  # Luke's palette is black, grey and white (Holy's had green)
+    if name == "shadow":                                 # black lace on a dark world: a violet edge to find it by
+        rose_s, leaf_s = glow_under(rose, s["glow"], 18, 2.0), glow_under(leaf, s["glow"], 18, 2.0)
+    else:
+        rose_s, leaf_s = glow_under(rose, s["glow"], 12, 0.8), glow_under(leaf, s["glow"], 12, 0.8)
+    files["moonflower"], files["sprig_leaf"] = rose_s.resize((64, 64), Image.LANCZOS), leaf_s.resize((64, 64), Image.LANCZOS)
+    open_ = pale(rose)
+    files["leaf_open_w"] = open_.resize((128, 128), Image.LANCZOS)
+    w = open_.size[0]
+    curl = open_.resize((int(w * 0.55), int(w * 0.8)), Image.LANCZOS)   # closing: narrower (lace too thin to erode)
+    canvas = Image.new("RGBA", open_.size, (0, 0, 0, 0))
+    canvas.paste(curl, ((w - curl.size[0]) // 2, (w - curl.size[1]) // 2))
+    files["leaf_curl_w"] = canvas.rotate(-14, resample=Image.BICUBIC).resize((128, 128), Image.LANCZOS)
+    files["bud_scar"] = stitch_scar()
+    token = crop_square(to_img(key(RAW / f"{s['raw']}_token.png", "black")), pad=0.04)
+    if name == "shadow":                                 # keying took the eclipse's own black: give the disc back
+        disc = Image.new("RGBA", token.size, (0, 0, 0, 0))
+        w = token.size[0]
+        ImageDraw.Draw(disc).ellipse((w * 0.2, w * 0.2, w * 0.8, w * 0.8), fill=(6, 3, 12, 245))
+        token = Image.alpha_composite(disc, token)
+    files["game_menu"] = token.resize((128, 128), Image.LANCZOS)
+    for f, im in files.items():
+        save(im, f"priest_{name}", f)
+    return files
+
+
+def preview(sets, flowers, path):
+    """One picture of the three skins as the game shows them, each on a dusk ground, with its parts beside it."""
+    w, h = 1500, 560
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 255))
+    px = out.load()
+    for y in range(h):                                   # a dusk ground: night above, a little light below
+        k = y / h
+        for x in range(w):
+            px[x, y] = (int(18 + 30 * k), int(20 + 26 * k), int(34 + 20 * k), 255)
+    for i, (name, files) in enumerate(sets.items()):
+        x0 = 20 + i * 495
+        r = files["branch"].resize((440, 440), Image.LANCZOS)
+        r.putalpha(r.getchannel("A").point(lambda v: min(255, int(v * 0.9))))
+        out.alpha_composite(r, (x0, 10))
+        for j, part in enumerate(["moonflower", "sprig_leaf", "leaf_open_w", "leaf_curl_w", "bud_scar", "game_menu"]):
+            im = files[part].resize((64, 64), Image.LANCZOS)
+            out.alpha_composite(im, (x0 + 10 + j * 72, 470))
+    for j, (name, im) in enumerate(flowers.items()):
+        out.alpha_composite(im.resize((72, 72), Image.LANCZOS), (w // 2 - 120 + j * 90, 180))
+    out.convert("RGB").save(path)
+
+
+def main():
+    sets = {name: spec_set(name) for name in SPECS}
+    flowers = {k: flower(k) for k in ("inner_focus", "spirit_tap", "power_infusion")}
+    for k, im in flowers.items():
+        save(im, "", f"flower_{k}")
+    if len(sys.argv) > 1:
+        preview(sets, flowers, sys.argv[1])
+
+
+if __name__ == "__main__":
+    main()

@@ -19,6 +19,59 @@
 --   TriggerSecureClick, isSecureAction), so the proxies act on release too ("useOnKeyDown" false).
 local _, ns = ...
 local DIR = "Interface\\AddOns\\Wildring\\art\\"
+local SOUND = "Interface\\AddOns\\Wildring\\sound\\"
+
+-- Skins: a class's looks, each a folder of art/ that replaces some of the druid's files by name, with its own
+-- leaf colours, branch strength and sounds. The priest's three (1 Dec 2026, Luke: "shadow is sensual ... black lace,
+-- forbidden knowledge, twilight, voodoo, edge of madness; discipline is chastity, purity, punishment, minimalism,
+-- transcendence and shielding; holy is white light searing, order over entropy"; silk, cotton, satin; black, grey,
+-- white; floral lace, grey silhouette, embroidered rose, read in that order). tools/priest_art.py draws them.
+-- A leaf's colours run from fresh (1) to spent (0); a priest's rose ends in crimson thread whatever its spec.
+-- (the rims, glows and beads stay the druid's: they carry state, and read the same in every skin)
+local PRIEST_FILES = { "branch", "sprig_leaf", "moonflower", "leaf_open_w", "leaf_curl_w", "bud_scar", "game_menu" }
+local SKINS = {
+    shadow = { dir = "priest_shadow\\", label = "Shadow: black silk lace", branch = 2.2,
+               autumn = { { 1.00, { 0.78, 0.62, 1.00 } }, { 0.50, { 0.52, 0.30, 0.86 } }, { 0.15, { 0.62, 0.08, 0.30 } },
+                          { 0.00, { 0.45, 0.02, 0.10 } } } },
+    discipline = { dir = "priest_discipline\\", label = "Discipline: grey cotton", branch = 1.8,
+                   autumn = { { 1.00, { 0.96, 0.96, 0.98 } }, { 0.50, { 0.70, 0.71, 0.75 } }, { 0.15, { 0.66, 0.12, 0.16 } },
+                              { 0.00, { 0.45, 0.04, 0.08 } } } },
+    holy = { dir = "priest_holy\\", label = "Holy: white satin", branch = 2.0,
+             autumn = { { 1.00, { 1.00, 1.00, 1.00 } }, { 0.50, { 1.00, 0.90, 0.62 } }, { 0.15, { 0.80, 0.14, 0.16 } },
+                        { 0.00, { 0.50, 0.04, 0.08 } } } },
+}
+for name, s in pairs(SKINS) do
+    s.name, s.files = name, {}
+    for _, f in ipairs(PRIEST_FILES) do s.files[f] = true end
+end
+ns.SKINS = SKINS
+local skin                    -- the skin in force, or nil for the druid's own art
+
+--- A texture's path: the skin's own file if it has one, otherwise the druid's.
+-- Args:
+--   file: the texture's name in art/, without extension.
+local function Art(file)
+    if skin and skin.files[file] then return DIR .. skin.dir .. file end
+    return DIR .. file
+end
+ns.Art = Art
+
+-- the textures set once when they're made, and their files, so a new skin can dress them again
+local skinned = setmetatable({}, { __mode = "k" })
+
+--- Sets a texture that's made once to its file in the skin in force, and remembers it for the next skin.
+-- Args:
+--   x: the texture.
+--   file: its name in art/.
+local function Skin(x, file)
+    skinned[x] = file
+    x:SetTexture(Art(file))
+end
+
+--- Dresses the made-once textures in the skin in force; the living parts take it at their next update.
+local function Redress()
+    for x, file in pairs(skinned) do x:SetTexture(Art(file)) end
+end
 
 -- Blizzard's buttons the ring can carry, bar by bar; and the frames it parks while it's on.
 -- Each bar's binding command (Bindings.xml in Blizzard_ActionBar), so a button can show the key that presses it.
@@ -100,6 +153,24 @@ local GROUPS = {
         { side = "R", at = "bottom", spells = { "Travel Form", "Aquatic Form", "Bear Form", "Dire Bear Form",
                                                 "Cat Form", "Moonkin Form", "Dash", "Teleport: Moonglade",
                                                 "Furbolg Form", "Shadowmeld" } },                     -- go
+    },
+    -- the priest's Classic spells by school (warcraft.wiki.gg, Priest abilities (Classic), read 1 Dec 2026) and
+    -- its talents, sorted by the same jobs: the fight on the left, keeping people alive on the right
+    PRIEST = {
+        { side = "L", at = "below", spells = { "Smite", "Mind Blast", "Holy Fire", "Mana Burn", "Starshards" } },
+        { side = "L", at = "below", spells = { "Shadow Word: Pain", "Mind Flay", "Devouring Plague", "Vampiric Embrace",
+                                               "Hex of Weakness", "Holy Nova" } },
+        { side = "L", at = "above", spells = { "Psychic Scream", "Silence", "Mind Control", "Shackle Undead",
+                                               "Mind Soothe", "Feedback" } },
+        { side = "R", at = "below", spells = { "Flash Heal", "Heal", "Greater Heal", "Lesser Heal", "Prayer of Healing",
+                                               "Desperate Prayer" } },
+        { side = "R", at = "below", spells = { "Power Word: Shield", "Renew", "Lightwell" } },
+        { side = "R", at = "above", spells = { "Dispel Magic", "Cure Disease", "Abolish Disease", "Fade", "Fear Ward",
+                                               "Inner Focus", "Power Infusion", "Power Word: Fortitude",
+                                               "Prayer of Fortitude", "Inner Fire", "Divine Spirit", "Prayer of Spirit",
+                                               "Shadow Protection", "Prayer of Shadow Protection", "Resurrection",
+                                               "Elune's Grace", "Shadowguard", "Touch of Weakness" } },
+        { side = "R", at = "bottom", spells = { "Shadowform", "Levitate", "Mind Vision", "Shadowmeld" } },
     },
 }
 ns.GROUPS = GROUPS
@@ -188,6 +259,29 @@ local GOLD_AT = 15            -- seconds left when a leaf turns gold
 local POWER_RGB = { [0] = { 0.4, 0.55, 1.0 }, [1] = { 0.9, 0.3, 0.3 }, [3] = { 0.95, 0.85, 0.35 } }
 
 ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
+-- other classes' buffs, put in place of the druid's at login (ns.ApplyClass). The priest's long buffs are roses on
+-- the branch and its short ones flowers by the spells (spell ids: warcraft.wiki.gg's Classic links, 1 Dec 2026).
+local CLASS_AURAS = {
+    PRIEST = {
+        flowers = { ["Inner Focus"] = { "flower_inner_focus", 170 }, ["Spirit Tap"] = { "flower_spirit_tap", 188 },
+                    ["Power Infusion"] = { "flower_power_infusion", 352 } },
+        leaves = { { "Power Word: Fortitude", 1243, 72, alt = "Prayer of Fortitude" }, { "Inner Fire", 588, 62 },
+                   { "Divine Spirit", 14752, 52, alt = "Prayer of Spirit" },
+                   { "Shadow Protection", 976, 42, alt = "Prayer of Shadow Protection" } },
+    },
+}
+
+--- Puts a class's buffs in place of the druid's, in the same tables, so everything that holds them sees the change.
+-- Args:
+--   class: the class token ("PRIEST"); a class without its own keeps the druid's.
+function ns.ApplyClass(class)
+    local c = CLASS_AURAS[class or ""]
+    if not c then return end
+    for k in pairs(FLOWERS) do FLOWERS[k] = nil end
+    for k, v in pairs(c.flowers) do FLOWERS[k] = v end
+    for i = #LEAVES, 1, -1 do LEAVES[i] = nil end
+    for i, v in ipairs(c.leaves) do LEAVES[i] = v end
+end
 
 local char                    -- WildringChar: on/off and how often you cast each spell, by name
 local function Lift() return (char and char.lift) or LIFT_DEFAULT end
@@ -261,7 +355,7 @@ art:Hide()
 
 local function Tex(parent, file, layer)
     local x = parent:CreateTexture(nil, layer or "ARTWORK")
-    x:SetTexture(DIR .. file)
+    Skin(x, file)
     return x
 end
 
@@ -487,7 +581,7 @@ local function Part(parent)
     -- a faint silver halo says "mouse over me"; under the mouse it brightens and the part grows a third
     -- (28 Nov: "make it more obvious you can mouse over it")
     f.halo = f:CreateTexture(nil, "BACKGROUND")
-    f.halo:SetTexture(DIR .. "glow")
+    Skin(f.halo, "glow")
     f.halo:SetBlendMode("ADD")
     f.halo:SetVertexColor(0.85, 0.9, 1.0)
     f.halo:SetPoint("TOPLEFT", -6, 6)
@@ -661,11 +755,11 @@ local function Proxy(i)
         b.icon:AddMaskTexture(m)
     end
     b.rim = b.face:CreateTexture(nil, "OVERLAY")
-    b.rim:SetTexture(DIR .. "rim")
+    Skin(b.rim, "rim")
     b.rim:SetPoint("TOPLEFT", 1, -1)              -- flush on the icon's edge, no gap between
     b.rim:SetPoint("BOTTOMRIGHT", -1, 1)
     b.glow = b.face:CreateTexture(nil, "OVERLAY", nil, 2)
-    b.glow:SetTexture(DIR .. "glow")
+    Skin(b.glow, "glow")
     b.glow:SetBlendMode("ADD")
     b.glow:SetPoint("TOPLEFT", -10, 10)
     b.glow:SetPoint("BOTTOMRIGHT", 10, -10)
@@ -679,7 +773,7 @@ local function Proxy(i)
     b.cd = CreateFrame("Cooldown", nil, b.cdHost, "CooldownFrameTemplate")
     b.cd:SetAllPoints()
     b.press = b.cdHost:CreateTexture(nil, "OVERLAY", nil, 3)
-    b.press:SetTexture(DIR .. "rim")
+    Skin(b.press, "rim")
     b.press:SetVertexColor(1.0, 0.82, 0.22)
     b.press:SetPoint("TOPLEFT", -3, 3)
     b.press:SetPoint("BOTTOMRIGHT", 3, -3)
@@ -687,7 +781,7 @@ local function Proxy(i)
     -- a warm glow behind the ring, flashing on each press then settling (28 Nov: the ring alone was too faint in
     -- a fight)
     b.pressGlow = b.cdHost:CreateTexture(nil, "OVERLAY", nil, 2)
-    b.pressGlow:SetTexture(DIR .. "glow")
+    Skin(b.pressGlow, "glow")
     b.pressGlow:SetBlendMode("ADD")
     b.pressGlow:SetVertexColor(1.0, 0.78, 0.15)
     b.pressGlow:SetPoint("TOPLEFT", -12, 12)
@@ -732,11 +826,11 @@ local function Proxy(i)
     -- the key's plate: a small dark disc with a silver rim, notched into the wreath at the bottom of every circle,
     -- so each button shows where its key is (28 Nov: "half don't look like they have keybinds")
     b.plate = ns.keyf:CreateTexture(nil, "ARTWORK")
-    b.plate:SetTexture(DIR .. "dot")
+    Skin(b.plate, "dot")
     b.plate:SetVertexColor(0.05, 0.05, 0.11)
     b.plate:SetPoint("CENTER", b.key, "CENTER", 0, 0)
     b.plateRim = ns.keyf:CreateTexture(nil, "ARTWORK", nil, 1)
-    b.plateRim:SetTexture(DIR .. "rim")
+    Skin(b.plateRim, "rim")
     b.plateRim:SetPoint("TOPLEFT", b.plate, "TOPLEFT", 0, 0)
     b.plateRim:SetPoint("BOTTOMRIGHT", b.plate, "BOTTOMRIGHT", 0, 0)
     -- its rank, small, at the face's upper right: a spell's lower ranks sit beside it as satellites, each numbered
@@ -771,6 +865,7 @@ ns.COMBAT_STATES = COMBAT_STATES
 
 --- The form you're in, as the ring knows it.
 function ns.Form()
+    if UnitClass and select(2, UnitClass("player")) ~= "DRUID" then return "caster" end  -- (Shadowform keeps the caster's ring)
     return FORM_OF_BONUS[GetBonusBarOffset and GetBonusBarOffset() or 0] or "caster"
 end
 
@@ -1548,7 +1643,7 @@ function ns.PlaceSprigs(k)
             spot = { ang = (r0.ang + da * k) % 360, dr = lerp(r0.dr, r1.dr, k), size = lerp(r0.size, r1.size, k) }
         end
         f.flower = i % 2 == 0
-        f:SetTexture(DIR .. (f.flower and "moonflower" or "sprig_leaf"))
+        f:SetTexture(Art(f.flower and "moonflower" or "sprig_leaf"))
         f.room = spot and true or false
         f.claimed = nil
         if spot then
@@ -1736,7 +1831,8 @@ function ns.Refresh()
         end
     end
     for i = 1, 2 do
-        halves[i]:SetAlpha(hovering and 0.6 or Op(lerp(0.35, 0.22, fight)))
+        -- a skin's ring is thinner stuff than the branch, so it may show stronger (skin.branch)
+        halves[i]:SetAlpha(math.min(1, (skin and skin.branch or 1) * (hovering and 0.6 or Op(lerp(0.35, 0.22, fight)))))
     end
     for _, f in ipairs(sprigs) do
         f:SetShown(f.room and not f.claimed and (not f.flower or fight < 1))
@@ -1781,6 +1877,64 @@ local function GlideTo(k)
 end
 ns.GlideTo = GlideTo
 
+------------------------------------------------------------------------------------------- the priest's looks
+-- Which skin: /wildring look shadow | discipline | holy fixes one (WildringChar.look; any class can try one on, a
+-- druid's leaves becoming roses); auto, the default, takes
+-- Shadowform first, then the talent tree with the most points (the game's order: Discipline, Holy, Shadow). A
+-- priest with no points yet wears Holy's white.
+local TREE_SKIN = { "discipline", "holy", "shadow" }
+
+--- Points spent in one talent tree, whichever shape this client's GetTalentTabInfo returns.
+-- Args:
+--   i: the tree, 1 to 3.
+-- Returns:
+--   the points, 0 if the client can't say.
+local function TreePoints(i)
+    if not GetTalentTabInfo then return 0 end
+    local ok, a, _, c, _, e = pcall(GetTalentTabInfo, i)
+    if not ok then return 0 end
+    local p = type(a) == "string" and c or e   -- Classic: name, icon, points; later: id, name, text, icon, points
+    return type(p) == "number" and p or 0
+end
+
+--- The skin for this character now, or nil (the druid's art).
+function ns.ChooseSkin()
+    local pick = char and char.look
+    if pick and SKINS[pick] then return SKINS[pick] end            -- fixed by hand: any class may try one on
+    if not (UnitClass and select(2, UnitClass("player")) == "PRIEST") then return nil end
+    if ((GetShapeshiftForm and GetShapeshiftForm()) or 0) > 0 then return SKINS.shadow end  -- a priest's one form
+    local best, at = 0, 2
+    for i = 1, 3 do
+        local p = TreePoints(i)
+        if p > best then best, at = p, i end
+    end
+    return SKINS[TREE_SKIN[at]]
+end
+
+--- Plays the skin's sound for a moment of the ring, unless sounds are off (/wildring sound).
+-- Args:
+--   moment: "close" (a fight starts, or you take on this look) or "open" (the calm after).
+local function SkinSound(moment)
+    if not skin or (char and char.sound == false) or not PlaySoundFile then return end
+    pcall(PlaySoundFile, ("%spriest_%s_%s.ogg"):format(SOUND, skin.name, moment), "SFX")
+end
+ns.SkinSound = SkinSound
+
+--- Puts on the skin this character should wear now, if it isn't on already.
+-- Args:
+--   quiet: true to change without a sound (logging in).
+function ns.UpdateSkin(quiet)
+    local s = ns.ChooseSkin()
+    if s == skin then return end
+    skin = s
+    ns.skin = s
+    Redress()
+    pcall(ns.PlaceSprigs, t)           -- the sprigs and the living parts take their art as they're placed
+    pcall(ns.ScanAuras)
+    pcall(ns.Refresh)
+    if not quiet then SkinSound("close") end
+end
+
 ----------------------------------------------------------------------------------------------- the auras
 local function Pool(list, i, parent, cancellable)
     if not list[i] then
@@ -1809,15 +1963,16 @@ local AUTUMN = {
 
 --- The leaf's colour for the share of its buff left (0..1).
 local function LeafColour(share)
+    local ramp = (skin and skin.autumn) or AUTUMN   -- a priest's rose: its spec's colours, ending in crimson
     share = math.max(0, math.min(1, share))
-    for i = 1, #AUTUMN - 1 do
-        local hi, lo = AUTUMN[i], AUTUMN[i + 1]
+    for i = 1, #ramp - 1 do
+        local hi, lo = ramp[i], ramp[i + 1]
         if share >= lo[1] then
             local k = (share - lo[1]) / (hi[1] - lo[1])
             return lerp(lo[2][1], hi[2][1], k), lerp(lo[2][2], hi[2][2], k), lerp(lo[2][3], hi[2][3], k)
         end
     end
-    return unpack(AUTUMN[#AUTUMN][2])
+    return unpack(ramp[#ramp][2])
 end
 ns.LeafColour = LeafColour
 
@@ -1914,7 +2069,7 @@ function ns.ReadAuras()
         end
         f.look, f.frac = look, frac
         if look then
-            f.tex:SetTexture(DIR .. look)
+            f.tex:SetTexture(Art(look))
             if frac then
                 f.tex:SetVertexColor(LeafColour(frac))
             else
@@ -1938,7 +2093,7 @@ function ns.ReadAuras()
         local f = Pool(flowers, i, living, true)
         local a = flowerOf[name]
         f.ang, f.aura, f.index, f.harmful, f.look = fl[2], a, a and a._index, false, fl[1]
-        f.tex:SetTexture(DIR .. fl[1])
+        f.tex:SetTexture(Art(fl[1]))
         f:SetShown(a ~= nil)
     end
     -- debuffs: thorns on the inner edge, shaped by type
@@ -1948,7 +2103,7 @@ function ns.ReadAuras()
         f.ang, f.aura, f.index, f.harmful = THORN_AT[j] or THORN_AT[#THORN_AT], a, a and a._index, true
         f.look = a and (THORN[a.dispelName] or "thorn_plain")
         if a and j <= #THORN_AT then
-            f.tex:SetTexture(DIR .. f.look)
+            f.tex:SetTexture(Art(f.look))
             if f.tex.SetRotation then f.tex:SetRotation(math.rad(f.ang + 90)) end
             f:Show()
         else
@@ -2693,7 +2848,7 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISA
                      "UPDATE_SHAPESHIFT_FORM", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED",
                      "UI_SCALE_CHANGED", "UPDATE_BINDINGS", "UNIT_PORTRAIT_UPDATE", "PLAYER_LEVEL_UP",
                      "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LEARNED_SPELL_IN_TAB",
-                     "ACTION_RANGE_CHECK_UPDATE" }) do
+                     "ACTION_RANGE_CHECK_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 local relayoutDue
@@ -2713,6 +2868,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         char.uses = char.uses or {}
         ns.Migrate(char)
         ns.char = char
+        ns.ApplyClass(UnitClass and select(2, UnitClass("player")))  -- a priest's roses and flowers in place of the druid's
         -- a fresh error log each session, fed by the game's error handler (passed on unchanged)
         char.diag = char.diag or {}
         char.diag.errors = {}
@@ -2732,6 +2888,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         return
     end
     if e == "PLAYER_ENTERING_WORLD" then
+        pcall(ns.UpdateSkin, true)
         C_Timer.After(1, function() if not char.off then ns.Set(true) end end)
         C_Timer.After(2, function() if ns.PlaceAuto then pcall(ns.PlaceAuto) end end)  -- Travel, Aquatic once known
         return
@@ -2757,6 +2914,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         if ns.arranging then ns.Arrange(false) end
         calmAt = nil
         GlideTo(Closing())
+        SkinSound("close")
     elseif e == "PLAYER_REGEN_ENABLED" then
         if pending ~= nil then local p = pending pending = nil ns.Set(p) return end
         calmAt = GetTime() + CALM
@@ -2765,6 +2923,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
                 calmAt = nil
                 if relayoutDue then relayoutDue = false Layout() ns.UpdateButtons() end
                 GlideTo(0)
+                SkinSound("open")
             end
         end)
     elseif e == "UNIT_AURA" then
@@ -2775,9 +2934,12 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
             if e ~= "UNIT_HEAL_PREDICTION" then ns.UpdateArcs() end
             if e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" or e == "UNIT_HEAL_PREDICTION" then ns.UpdateHealBar() end
         end
+    elseif e == "CHARACTER_POINTS_CHANGED" or e == "PLAYER_TALENT_UPDATE" then
+        pcall(ns.UpdateSkin)                             -- a priest's look follows the tree with the most points
     elseif e == "UPDATE_SHAPESHIFT_FORM" or e == "UPDATE_BONUS_ACTIONBAR" then
         -- a new form: its own ring (in a fight the secure snippet has moved the buttons already)
         C_Timer.After(0, function()
+            pcall(ns.UpdateSkin)                         -- Shadowform: the priest's black lace
             pcall(ns.ApplyForm)
             -- the sprigs are plain textures, so they follow the new form's icons even in a fight
             if not InCombatLockdown() then Place(t) else ns.PlaceSprigs(t) ns.PlaceLiving(t) end
@@ -2934,11 +3096,11 @@ local function Echo()
     f.keyf:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
     f.keyf:SetIgnoreParentAlpha(true)
     f.plate = f.keyf:CreateTexture(nil, "ARTWORK")
-    f.plate:SetTexture(DIR .. "dot")
+    Skin(f.plate, "dot")
     f.plate:SetVertexColor(0.05, 0.05, 0.11)
     f.plate:SetPoint("CENTER", f, "BOTTOM", 0, 1)
     f.plateRim = f.keyf:CreateTexture(nil, "ARTWORK", nil, 1)
-    f.plateRim:SetTexture(DIR .. "rim")
+    Skin(f.plateRim, "rim")
     f.plateRim:SetAllPoints(f.plate)
     f.key = f.keyf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.key:SetPoint("CENTER", f.plate, "CENTER", 0, 0)
@@ -3487,7 +3649,7 @@ do
         f.icon:SetAllPoints()
         f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         f.rim = f:CreateTexture(nil, "OVERLAY")
-        f.rim:SetTexture(DIR .. "rim")
+        Skin(f.rim, "rim")
         f.rim:SetAllPoints()
         f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         f.label:SetPoint("TOP", f, "BOTTOM", 0, -2)
@@ -3725,6 +3887,20 @@ SlashCmdList.WILDRING = function(msg)
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.minimap = not char.minimap
         ns.Minimap()
+    elseif msg:match("^look") then
+        local want = msg:match("^look%s+(%a+)")
+        if want == "disc" then want = "discipline" end
+        if want and (SKINS[want] or want == "auto") then
+            char.look = want ~= "auto" and want or nil
+            ns.UpdateSkin()
+        end
+        local s = ns.ChooseSkin()
+        print(("|cffa8d39fWildring|r look: %s (%s). /wildring look shadow | discipline | holy | auto"):format(
+            s and s.label or "the druid's branch", char.look and "fixed" or "auto: Shadowform, then your talents"))
+    elseif msg == "sound" then
+        char.sound = char.sound == false
+        print("|cffa8d39fWildring|r sounds " .. (char.sound and "on" or "off"))
+        if char.sound then SkinSound("close") end
     elseif msg == "relayout" then
         pcall(ns.KeysToTopRanks)
         if Layout() then
@@ -3733,7 +3909,7 @@ SlashCmdList.WILDRING = function(msg)
         end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | minimap | relayout")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | minimap | relayout | look | sound")
     end
 end
 
