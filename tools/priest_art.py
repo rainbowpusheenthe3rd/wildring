@@ -38,10 +38,10 @@ SPECS = {
     "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240)},
     "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214),
              # 1 Dec, Luke's screenshot: the rays ran off the texture (cut square in game) and the roses, about 10 px on
-             # screen, were lost white on white. A smaller ring leaves the rays room; keeping the trim's middle rows
-             # makes the roses fill the band; a grey stretch gives their folds shadow. Wildring.lua's SKINS.holy.ring
-             # must match "ring".
-             "ring": 400, "keep": 0.62, "stretch": 1.5},
+             # screen, were lost white on white. A smaller ring leaves the rays room; "rows" (the raw's rose row, in its
+             # pixels: the satin above and below cut away) makes the roses fill the band; a grey stretch gives their
+             # folds shadow. Wildring.lua's SKINS.holy.ring must match "ring".
+             "ring": 400, "rows": (148, 224), "stretch": 2.0},
 }
 ENDS = 14            # degrees over which the band fades out at each half's ends (top and bottom)
 EDGE = 508           # nothing may be inked beyond this radius: the game cuts a texture's edge square
@@ -115,12 +115,16 @@ def glow_under(im, rgb, radius, strength=1.0):
 def ring(strip, spec, name):
     """Wraps a keyed strip round the ring: its top outward, mirrored into a seamless period."""
     s = SPECS[name]
+    if s.get("rows"):                                # the trim's rose row only (the raw's own rows): roses as tall as the band
+        strip = strip[s["rows"][0]: s["rows"][1]]
     rows = np.nonzero(strip[..., 3].max(axis=1) > 0.1)[0]          # the trim fills only a band of the render
     strip = strip[max(0, rows[0] - 2): rows[-1] + 3] if len(rows) else strip
-    if s.get("keep"):                                # the trim's middle rows only: bigger roses across the band
-        h = strip.shape[0]
-        cut = int(h * (1 - s["keep"]) / 2)
-        strip = strip[cut: h - cut]
+    if s.get("rows"):
+        # cut the strip's length so a whole number of mirrored periods goes round with the roses unsquashed
+        ring_px = 2 * math.pi * s.get("ring", globals()["RING"])
+        rose_w = strip.shape[1] * 2 * s["half"] / strip.shape[0]      # one strip's length on the ring, unsquashed
+        n_periods = max(2, math.ceil(ring_px / (2 * rose_w)))
+        strip = strip[:, : round(ring_px / (2 * n_periods) * strip.shape[0] / (2 * s["half"]))]
     stretch = s.get("stretch", 1.6 if name == "discipline" else 0)
     if stretch:                                      # pale roses on pale cloth: stretch the greys so they show
         lum = strip[..., :3].mean(axis=2, keepdims=True)
