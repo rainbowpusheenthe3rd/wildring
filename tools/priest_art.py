@@ -43,6 +43,7 @@ SPECS = {
              # must match "ring".
              "ring": 400, "keep": 0.62, "stretch": 1.5},
 }
+ENDS = 14            # degrees over which the band fades out at each half's ends (top and bottom)
 EDGE = 508           # nothing may be inked beyond this radius: the game cuts a texture's edge square
 
 
@@ -176,8 +177,16 @@ def ring(strip, spec, name):
         rays = rays.filter(ImageFilter.GaussianBlur(1.2))
         im = Image.alpha_composite(rays, im)
         im = glow_under(im, s["glow"], 10, 1.3)
-    a = np.array(im)[..., 3]
+    # the game splits the ring into two halves at the top and bottom; cloth this wide showed a straight cut there
+    # (1 Dec, Luke's screenshot), so the band thins away over the last ENDS degrees of each half
     yy, xx = np.mgrid[0:N, 0:N]
+    deg = np.degrees(np.arctan2(N / 2 - yy, xx - N / 2)) % 180            # 90 at the top and bottom
+    t = np.clip(np.abs(deg - 90) / ENDS, 0, 1)
+    fade = t * t * (3 - 2 * t)
+    px = np.array(im)
+    px[..., 3] = (px[..., 3] * fade).astype(np.uint8)
+    im = Image.fromarray(px)
+    a = px[..., 3]
     beyond = a[np.hypot(xx - N / 2, yy - N / 2) > EDGE].max()
     assert beyond < 8, f"{name}: ink reaches the texture's edge (alpha {beyond}); the game would cut it square"
     return im
