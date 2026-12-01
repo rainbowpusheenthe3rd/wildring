@@ -41,7 +41,7 @@ SPECS = {
              # screen, were lost white on white. A smaller ring leaves the rays room; "rows" (the raw's rose row, in its
              # pixels: the satin above and below cut away) makes the roses fill the band; a grey stretch gives their
              # folds shadow. Wildring.lua's SKINS.holy.ring must match "ring".
-             "ring": 400, "rows": (148, 224), "stretch": 2.0},
+             "ring": 400, "rows": (156, 216), "stretch": 2.0},
 }
 ENDS = 14            # degrees over which the band fades out at each half's ends (top and bottom)
 EDGE = 508           # nothing may be inked beyond this radius: the game cuts a texture's edge square
