@@ -34,15 +34,20 @@ SS = 2               # the ring is drawn at twice the size, then shrunk
 # spec: its raws' name prefix, the background they sit on, ring band half-width (px at 1024), glow colour
 SPECS = {
     "shadow": {"raw": "shadow", "bg": "white", "half": 30, "glow": (120, 60, 200),
-               "ring": 430},     # its wobble and violet glow ran to the texture's edge at 470 (SKINS.shadow.ring)
-    "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240)},
+               "ring": 430,      # its wobble and violet glow ran to the texture's edge at 470 (SKINS.shadow.ring)
+               "strip": "shadow_strip_bold", "rows": (100, 266)},
+    "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240),
+                   "strip": "disc_strip_bold", "rows": (90, 274), "stretch": 1.2},
     "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214),
              # 1 Dec, Luke's screenshot: the rays ran off the texture (cut square in game) and the roses, about 10 px on
              # screen, were lost white on white. A smaller ring leaves the rays room; "rows" (the raw's rose row, in its
-             # pixels: the satin above and below cut away) makes the roses fill the band; a grey stretch gives their
+             # pixels: the cloth above and below cut away) makes the roses fill the band; a grey stretch gives their
              # folds shadow. Wildring.lua's SKINS.holy.ring must match "ring".
-             "ring": 400, "rows": (156, 216), "stretch": 2.0},
+             "ring": 400, "strip": "holy_strip_silver", "rows": (84, 272), "stretch": 1.6},
 }
+# "strip": round two's trim (2 Dec, moss_round2.py, in RAW2): five large motifs filling the ribbon, chosen over round
+# one's twenty small ones on Luke's screenshot at true size ("still hard to see somewhat at this magnification")
+RAW2 = Path(r"<WILDRING_MOCKUPS>\priest_ring\raw2")
 ENDS = 14            # degrees over which the band fades out at each half's ends (top and bottom)
 EDGE = 508           # nothing may be inked beyond this radius: the game cuts a texture's edge square
 
@@ -255,7 +260,8 @@ def save(im, folder, name, size=None):
 def spec_set(name):
     """Every file of one spec's skin; returns them by name for the preview."""
     s, files = SPECS[name], {}
-    strip = key(RAW / f"{s['raw']}_strip.png", s["bg"], s.get("solid", False))
+    strip_path = RAW2 / f"{s['strip']}.png" if s.get("strip") else RAW / f"{s['raw']}_strip.png"
+    strip = key(strip_path, s["bg"], s.get("solid", False))
     files["branch"] = ring(strip, s, name)
     rose = crop_square(to_img(key(RAW / f"{s['raw']}_rose.png", s["bg"], s.get("solid", False))))
     leaf = crop_square(to_img(key(RAW / f"{s['raw']}_leaf.png", s["bg"], s.get("solid", False))))
