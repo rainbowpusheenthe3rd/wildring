@@ -16,6 +16,7 @@ behind dark lace and silhouettes, black behind white satin and light), then:
 
   uv run --no-project --with pillow --with numpy python tools/priest_art.py [preview.png]
 """
+import json
 import math
 import random
 import sys
@@ -53,6 +54,21 @@ SPECS = {
                "ring": 430, "tile": True, "lining": (242, 232, 234), "lift": (0.75, 1.8),
                "strip_path": r"<WILDRING_MOCKUPS>\class_rings\raw\priest_shadow_corset.png"},
 }
+# Blind in-game tests of the shrink (2 Dec, Luke: "base judging on the ingame ver"): two loved class_rings designs,
+# each drawn twice, identical but for the shrink. Which of a/b is the perceptual one is in BLIND (not shown in game).
+BLIND = Path(r"<WILDRING_MOCKUPS>\class_rings\ingame_blind.json")
+_CR = r"<WILDRING_MOCKUPS>\class_rings\raw"
+for _ab in "ab":
+    SPECS["laced" + _ab] = {"like": "discipline", "raw": "disc", "bg": "white", "solid": True, "half": 26,
+                            "glow": (225, 228, 240), "tile": True, "stretch": 0,
+                            "strip_path": _CR + r"\priest_disc_laced.png", "blind": "laced" + _ab}
+    SPECS["pearl" + _ab] = {"like": "holy", "raw": "holy", "bg": "black", "solid": True, "half": 26,
+                            "glow": (255, 244, 214), "ring": 400, "tile": True, "stretch": 0,
+                            "strip_path": _CR + r"\priest_holy_pearl.png", "blind": "pearl" + _ab}
+if BLIND.exists():
+    for _name, _how in json.loads(BLIND.read_text(encoding="utf-8")).items():
+        if _how == "perceptual":
+            SPECS[_name]["shrink"] = "perceptual"
 # "strip": round two's trim (2 Dec, moss_round2.py, in RAW2): five large motifs filling the ribbon, chosen over round
 # one's twenty small ones on Luke's screenshot at true size ("still hard to see somewhat at this magnification")
 RAW2 = Path(r"<WILDRING_MOCKUPS>\priest_ring\raw2")
@@ -197,6 +213,51 @@ def pencil(strip):
     return np.concatenate([out, np.maximum(a, np.maximum(thin, heavy)[..., None])], axis=2).clip(0, 1)
 
 
+def perceptual_shrink(a, oh, ow):
+    """Shrinks a straight RGBA float image to (oh, ow) by Oztireli & Gross (2015), "Perceptually based downscaling of
+    images", ACM TOG 34(4), https://doi.org/10.1145/2766891 , equation 8 with np = 4 and uniform weights, per channel,
+    on premultiplied colour. Each 2x2 output patch keeps its input's local mean and standard deviation:
+    d = mu_h + sigma_h / sigma_l * (l - mu_h), averaged over the patches covering a pixel; sigma_l < 1e-6 -> mu_h.
+    A non-integer factor is made integer by bicubic upscaling first, as the paper does.
+    """
+    pm = np.dstack([a[..., :3] * a[..., 3:], a[..., 3:]]).astype(np.float32)
+    f = math.ceil(max(pm.shape[0] / oh, pm.shape[1] / ow))
+    if pm.shape[:2] != (oh * f, ow * f):
+        pm = np.dstack([np.asarray(Image.fromarray(pm[..., c], "F").resize((ow * f, oh * f), Image.BICUBIC))
+                        for c in range(4)])
+    blocks = pm.reshape(oh, f, ow, f, 4)
+    lo, lo2 = blocks.mean((1, 3)), (blocks ** 2).mean((1, 3))
+    win = [(0, 0), (0, 1), (1, 0), (1, 1)]
+    cut = lambda x, dy, dx: x[dy:oh - 1 + dy, dx:ow - 1 + dx]   # noqa: E731
+    mu = sum(cut(lo, *w) for w in win) / 4
+    sh = np.sqrt(np.maximum(sum(cut(lo2, *w) for w in win) / 4 - mu ** 2, 0))
+    sl = np.sqrt(np.maximum(sum(cut(lo, *w) ** 2 for w in win) / 4 - mu ** 2, 0))
+    gain = np.where(sl < 1e-6, 0, sh / np.maximum(sl, 1e-6))
+    acc, cnt = np.zeros_like(lo), np.zeros((oh, ow, 1), np.float32)
+    for dy, dx in win:
+        acc[dy:oh - 1 + dy, dx:ow - 1 + dx] += mu + gain * (cut(lo, dy, dx) - mu)
+        cnt[dy:oh - 1 + dy, dx:ow - 1 + dx] += 1
+    out = np.clip(acc / cnt, 0, 1)
+    al = out[..., 3:]
+    return np.dstack([np.where(al > 1e-4, out[..., :3] / np.maximum(al, 1e-4), 0), al]).clip(0, 1)
+
+
+def bilinear_periodic(small, v, u):
+    """Samples small (h, w, 4) at v, u in [0, 1): bilinear on premultiplied colour, wrapping round along u."""
+    h, w = small.shape[:2]
+    pm = np.dstack([small[..., :3] * small[..., 3:], small[..., 3:]])
+    y = np.clip(v * h - 0.5, 0, h - 1)
+    x = u * w - 0.5
+    y0 = np.floor(y).astype(int)
+    x0 = np.floor(x).astype(int)
+    fy, fx = (y - y0)[..., None], (x - x0)[..., None]
+    y1, x1 = np.minimum(y0 + 1, h - 1), (x0 + 1) % w
+    x0 %= w
+    p = (pm[y0, x0] * (1 - fx) + pm[y0, x1] * fx) * (1 - fy) + (pm[y1, x0] * (1 - fx) + pm[y1, x1] * fx) * fy
+    al = p[..., 3:]
+    return np.dstack([np.where(al > 1e-4, p[..., :3] / np.maximum(al, 1e-4), 0), al])
+
+
 def ring(strip, spec, name):
     """Wraps a keyed strip round the ring: its top outward, mirrored into a seamless period."""
     s = SPECS[name]
@@ -227,24 +288,32 @@ def ring(strip, spec, name):
     else:
         period = np.concatenate([strip, strip[:, ::-1]], axis=1)   # strip + mirror: both joins match
     ph, pw = period.shape[:2]
-    n = N * SS
-    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
-    dx, dy = xx - n / 2, n / 2 - yy
-    r = np.sqrt(dx * dx + dy * dy) / SS
-    th = (np.arctan2(dy, dx) % (2 * math.pi)) / (2 * math.pi)
     half = s["half"]
+    # as many periods round the ring as keep the trim's own proportions (no squashed roses)
+    periods = max(2, round(2 * math.pi * RING / (pw * 2 * half / ph)))
+    shrunk = s.get("shrink") == "perceptual"
+    n = N if shrunk else N * SS
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32) + (0.5 if shrunk else 0)
+    dx, dy = xx - n / 2, n / 2 - yy
+    r = np.sqrt(dx * dx + dy * dy) / (1 if shrunk else SS)
+    th = (np.arctan2(dy, dx) % (2 * math.pi)) / (2 * math.pi)
     wobble = 0
     if kind == "shadow":                                             # the edge of madness: the ring wanders
         wobble = 6 * np.sin(th * 2 * math.pi * 3 + 0.7) + 3 * np.sin(th * 2 * math.pi * 11 + 2.1)
     v = (RING + half + wobble - r) / (2 * half)                     # 0 at the outer edge, 1 at the inner
-    # as many periods round the ring as keep the trim's own proportions (no squashed roses)
-    periods = max(2, round(2 * math.pi * RING / (pw * 2 * half / ph)))
     u = (th * periods) % 1
     inside = (v >= 0) & (v < 1)
-    vi = np.clip((v * (ph - 1)).astype(int), 0, ph - 1)
-    ui = np.clip((u * (pw - 1)).astype(int), 0, pw - 1)
-    out = period[vi, ui] * inside[..., None]
-    im = to_img(out).resize((N, N), Image.LANCZOS)
+    if shrunk:
+        # 2 Dec, class_rings/study.py: shrink the period to its exact size in the texture first, with an SSIM-optimal
+        # nonlinear filter, then wrap it at 1:1, so no linear resize follows. Best of four methods on every measure.
+        small = perceptual_shrink(period, 2 * half, round(2 * math.pi * RING / periods))
+        out = bilinear_periodic(small, v, u) * inside[..., None]
+        im = to_img(out)
+    else:
+        vi = np.clip((v * (ph - 1)).astype(int), 0, ph - 1)
+        ui = np.clip((u * (pw - 1)).astype(int), 0, pw - 1)
+        out = period[vi, ui] * inside[..., None]
+        im = to_img(out).resize((N, N), Image.LANCZOS)
     d = ImageDraw.Draw(im)
     c = N / 2
     if kind == "shadow":                                             # loose threads, and a violet twilight under it

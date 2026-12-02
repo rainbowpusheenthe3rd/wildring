@@ -48,6 +48,15 @@ local SKINS = {
 -- lifted, to compare in game. It wears Shadow's sounds (like) and rose colours; auto never picks it.
 SKINS.corset = { dir = "priest_corset\\", label = "Shadow, test: laced black lace", branch = 2.5, ring = 430 / 1024,
                  band = -0.05, like = "shadow", lining = true, autumn = SKINS.shadow.autumn }
+-- Blind tests of how a strip is shrunk onto the ring (2 Dec; /wildring look laceda | lacedb | pearla | pearlb): each
+-- pair is the same design drawn twice, identical but for the shrink. Which is which is kept out of the game.
+for _, ab in ipairs({ "a", "b" }) do
+    SKINS["laced" .. ab] = { dir = "priest_laced" .. ab .. "\\", label = "Discipline, test " .. ab:upper() ..
+        ": grey silk, laced tight", branch = 2.5, band = -0.04, like = "discipline", autumn = SKINS.discipline.autumn }
+    SKINS["pearl" .. ab] = { dir = "priest_pearl" .. ab .. "\\", label = "Holy, test " .. ab:upper() ..
+        ": ivory satin and pearls", branch = 2.5, ring = 400 / 1024, band = -0.046, like = "holy",
+        autumn = SKINS.holy.autumn }
+end
 for name, s in pairs(SKINS) do
     s.name, s.files = name, {}
     for _, f in ipairs(PRIEST_FILES) do s.files[f] = true end
@@ -3956,7 +3965,7 @@ SlashCmdList.WILDRING = function(msg)
             ns.UpdateSkin()
         end
         local s = ns.ChooseSkin()
-        print(("|cffa8d39fWildring|r look: %s (%s). /wildring look shadow | discipline | holy | corset | auto"):format(
+        print(("|cffa8d39fWildring|r look: %s (%s). /wildring look shadow | discipline | holy | corset | laceda | lacedb | pearla | pearlb | auto"):format(
             s and s.label or "the druid's branch", char.look and "fixed" or "auto: Shadowform, then your talents"))
     elseif msg:match("^lining") then
         local want = msg:match("^lining%s+(%a+)")
