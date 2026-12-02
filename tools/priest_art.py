@@ -45,6 +45,11 @@ SPECS = {
              # pixels: the cloth above and below cut away) makes the roses fill the band; a grey stretch gives their
              # folds shadow. Wildring.lua's SKINS.holy.ring must match "ring".
              "ring": 400, "strip": "holy_strip_silver", "rows": (84, 272), "stretch": 1.6, "tile": True},
+    # a test look (2 Dec, `/wildring look corset`): class_rings' "laced black lace" (MOSS seed 3101), Luke's maybe:
+    # "SEXUALLY FABULOUS" zoomed in, lost in game. Drawn as Shadow (its roses, threads, sounds) with the blacks lifted.
+    "corset": {"like": "shadow", "raw": "shadow", "bg": "white", "solid": True, "half": 30, "glow": (120, 60, 200),
+               "ring": 430, "tile": True, "rim": (228, 218, 245), "lift": (0.75, 1.8),
+               "strip_path": r"<WILDRING_MOCKUPS>\class_rings\raw\priest_shadow_corset.png"},
 }
 # "strip": round two's trim (2 Dec, moss_round2.py, in RAW2): five large motifs filling the ribbon, chosen over round
 # one's twenty small ones on Luke's screenshot at true size ("still hard to see somewhat at this magnification")
@@ -145,6 +150,22 @@ def tile(strip, fade=40):
     return period
 
 
+def lift(strip, gamma, lines):
+    """Lifts jet black so detail inside it survives at the band's size, and sharpens the lines within it.
+
+    Luke on the corset, 2 Dec: "the texture is jet black ... zooming in the colour blend is magnificent but I think
+    we lose detail". Its roses' spirals sit 5-10% apart in brightness and merge at 30 px. A gamma below 1 raises the
+    darks most and leaves whites put; an unsharp mask on brightness (radius 3 raw px) gives the petal lines their own
+    contrast. gamma 0.6 with lines 2.5 was "maybe too far in the other direction" (corset_lift.png, panel C).
+    """
+    rgb = strip[..., :3] ** gamma
+    lum = rgb.mean(axis=2)
+    blur = np.asarray(Image.fromarray((lum * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)),
+                      dtype=np.float32) / 255
+    rgb = np.clip(rgb + lines * (lum - blur)[..., None], 0, 1)
+    return np.concatenate([rgb, strip[..., 3:]], axis=2)
+
+
 def pencil(strip):
     """Fine black pencil lines round and inside light motifs, heavier on the shadow side (lower right), with a white
     rim of light on the lit side (upper left). Luke on Discipline, 2 Dec: "more fine black pencil lines with minor
@@ -177,6 +198,7 @@ def pencil(strip):
 def ring(strip, spec, name):
     """Wraps a keyed strip round the ring: its top outward, mirrored into a seamless period."""
     s = SPECS[name]
+    kind = s.get("like", name)                       # a test look (corset) draws as the look it stands in for
     if s.get("rows"):                                # the trim's rose row only (the raw's own rows): roses as tall as the band
         strip = strip[s["rows"][0]: s["rows"][1]]
     rows = np.nonzero(strip[..., 3].max(axis=1) > 0.1)[0]          # the trim fills only a band of the render
@@ -187,7 +209,7 @@ def ring(strip, spec, name):
         rose_w = strip.shape[1] * 2 * s["half"] / strip.shape[0]      # one strip's length on the ring, unsquashed
         n_periods = max(2, math.ceil(ring_px / (2 * rose_w)))
         strip = strip[:, : round(ring_px / (2 * n_periods) * strip.shape[0] / (2 * s["half"]))]
-    stretch = s.get("stretch", 1.6 if name == "discipline" else 0)
+    stretch = s.get("stretch", 1.6 if kind == "discipline" else 0)
     if stretch:                                      # pale roses on pale cloth: stretch the greys so they show
         lum = strip[..., :3].mean(axis=2, keepdims=True)
         mid = float(np.median(lum[strip[..., 3] > 0.5]))
@@ -195,6 +217,8 @@ def ring(strip, spec, name):
         strip = np.concatenate([g, g, g * 1.04, strip[..., 3:]], axis=2).clip(0, 1)
     if s.get("pencil"):
         strip = pencil(strip)
+    if s.get("lift"):
+        strip = lift(strip, *s["lift"])
     RING = s.get("ring", globals()["RING"])          # noqa: N806 (a spec may draw its ring smaller, for room outside)
     if s.get("tile"):
         period = tile(strip)
@@ -208,7 +232,7 @@ def ring(strip, spec, name):
     th = (np.arctan2(dy, dx) % (2 * math.pi)) / (2 * math.pi)
     half = s["half"]
     wobble = 0
-    if name == "shadow":                                             # the edge of madness: the ring wanders
+    if kind == "shadow":                                             # the edge of madness: the ring wanders
         wobble = 6 * np.sin(th * 2 * math.pi * 3 + 0.7) + 3 * np.sin(th * 2 * math.pi * 11 + 2.1)
     v = (RING + half + wobble - r) / (2 * half)                     # 0 at the outer edge, 1 at the inner
     # as many periods round the ring as keep the trim's own proportions (no squashed roses)
@@ -221,7 +245,7 @@ def ring(strip, spec, name):
     im = to_img(out).resize((N, N), Image.LANCZOS)
     d = ImageDraw.Draw(im)
     c = N / 2
-    if name == "shadow":                                             # loose threads, and a violet twilight under it
+    if kind == "shadow":                                             # loose threads, and a violet twilight under it
         rnd = random.Random(7)
         for _ in range(26):
             a0 = rnd.uniform(0, 2 * math.pi)
@@ -234,7 +258,7 @@ def ring(strip, spec, name):
         im = glow_under(im, s["glow"], 6, 0.45)   # 2 Dec, Luke: the 14 px violet glow was "a purple smear ... crude"
         if s.get("rim"):                                             # the lace lifts off dark ground
             im = glow_under(im, s["rim"], s.get("rim_px", 1), s.get("rim_k", 1.5))
-    elif name == "discipline":                                       # a shield's line inside, exact and faint
+    elif kind == "discipline":                                       # a shield's line inside, exact and faint
         for rr, a in ((RING - half - 14, 90), (RING - half - 17, 40)):
             d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=(235, 238, 248, a), width=2)
         im = glow_under(im, s["glow"], 5, 0.45)
@@ -324,13 +348,15 @@ def save(im, folder, name, size=None):
 def spec_set(name):
     """Every file of one spec's skin; returns them by name for the preview."""
     s, files = SPECS[name], {}
-    strip_path = RAW2 / f"{s['strip']}.png" if s.get("strip") else RAW / f"{s['raw']}_strip.png"
+    kind = s.get("like", name)
+    strip_path = (Path(s["strip_path"]) if s.get("strip_path") else
+                  RAW2 / f"{s['strip']}.png" if s.get("strip") else RAW / f"{s['raw']}_strip.png")
     strip = key(strip_path, s["bg"], s.get("solid", False))
     files["branch"] = ring(strip, s, name)
     rose = crop_square(to_img(key(RAW / f"{s['raw']}_rose.png", s["bg"], s.get("solid", False))))
     leaf = crop_square(to_img(key(RAW / f"{s['raw']}_leaf.png", s["bg"], s.get("solid", False))))
     rose, leaf = grey(rose), grey(leaf)                  # Luke's palette is black, grey and white (Holy's had green)
-    if name == "shadow":                                 # black lace on a dark world: a violet edge to find it by
+    if kind == "shadow":                                 # black lace on a dark world: a violet edge to find it by
         rose_s, leaf_s = glow_under(rose, s["glow"], 18, 2.0), glow_under(leaf, s["glow"], 18, 2.0)
     else:
         rose_s, leaf_s = glow_under(rose, s["glow"], 12, 0.8), glow_under(leaf, s["glow"], 12, 0.8)
@@ -344,7 +370,7 @@ def spec_set(name):
     files["leaf_curl_w"] = canvas.rotate(-14, resample=Image.BICUBIC).resize((128, 128), Image.LANCZOS)
     files["bud_scar"] = stitch_scar()
     token = crop_square(to_img(key(RAW / f"{s['raw']}_token.png", "black")), pad=0.04)
-    if name == "shadow":                                 # keying took the eclipse's own black: give the disc back
+    if kind == "shadow":                                 # keying took the eclipse's own black: give the disc back
         disc = Image.new("RGBA", token.size, (0, 0, 0, 0))
         w = token.size[0]
         ImageDraw.Draw(disc).ellipse((w * 0.2, w * 0.2, w * 0.8, w * 0.8), fill=(6, 3, 12, 245))
@@ -357,7 +383,7 @@ def spec_set(name):
 
 def preview(sets, flowers, path):
     """One picture of the three skins as the game shows them, each on a dusk ground, with its parts beside it."""
-    w, h = 1500, 560
+    w, h = 10 + 495 * len(sets), 560
     out = Image.new("RGBA", (w, h), (0, 0, 0, 255))
     px = out.load()
     for y in range(h):                                   # a dusk ground: night above, a little light below

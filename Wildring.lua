@@ -43,6 +43,10 @@ local SKINS = {
              autumn = { { 1.00, { 1.00, 1.00, 1.00 } }, { 0.50, { 1.00, 0.90, 0.62 } }, { 0.15, { 0.80, 0.14, 0.16 } },
                         { 0.00, { 0.50, 0.04, 0.08 } } } },
 }
+-- A test look, chosen only by hand (/wildring look corset; 2 Dec): Shadow's laced corset lace with its blacks
+-- lifted, to compare in game. It wears Shadow's sounds (like) and rose colours; auto never picks it.
+SKINS.corset = { dir = "priest_corset\\", label = "Shadow, test: laced black lace", branch = 2.5, ring = 430 / 1024,
+                 band = -0.05, like = "shadow", autumn = SKINS.shadow.autumn }
 for name, s in pairs(SKINS) do
     s.name, s.files = name, {}
     for _, f in ipairs(PRIEST_FILES) do s.files[f] = true end
@@ -1921,7 +1925,7 @@ end
 --   moment: "close" (a fight starts, or you take on this look) or "open" (the calm after).
 local function SkinSound(moment)
     if not skin or (char and char.sound == false) or not PlaySoundFile then return end
-    pcall(PlaySoundFile, ("%spriest_%s_%s.ogg"):format(SOUND, skin.name, moment), "SFX")
+    pcall(PlaySoundFile, ("%spriest_%s_%s.ogg"):format(SOUND, skin.like or skin.name, moment), "SFX")
 end
 ns.SkinSound = SkinSound
 
@@ -3900,7 +3904,7 @@ SlashCmdList.WILDRING = function(msg)
             ns.UpdateSkin()
         end
         local s = ns.ChooseSkin()
-        print(("|cffa8d39fWildring|r look: %s (%s). /wildring look shadow | discipline | holy | auto"):format(
+        print(("|cffa8d39fWildring|r look: %s (%s). /wildring look shadow | discipline | holy | corset | auto"):format(
             s and s.label or "the druid's branch", char.look and "fixed" or "auto: Shadowform, then your talents"))
     elseif msg == "sound" then
         char.sound = char.sound == false
