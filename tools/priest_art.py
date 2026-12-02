@@ -232,7 +232,8 @@ def ring(strip, spec, name):
                 rr += rnd.uniform(-2.5, 2.5) + (1.2 if rnd.random() < 0.5 else -1.2)
             d.line(pts, fill=(14, 8, 22, 230), width=1, joint="curve")
         im = glow_under(im, s["glow"], 6, 0.45)   # 2 Dec, Luke: the 14 px violet glow was "a purple smear ... crude"
-        im = glow_under(im, s["rim"], 1, 1.5) if s.get("rim") else im   # the lace lifts off dark ground
+        if s.get("rim"):                                             # the lace lifts off dark ground
+            im = glow_under(im, s["rim"], s.get("rim_px", 1), s.get("rim_k", 1.5))
     elif name == "discipline":                                       # a shield's line inside, exact and faint
         for rr, a in ((RING - half - 14, 90), (RING - half - 17, 40)):
             d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=(235, 238, 248, a), width=2)
