@@ -35,15 +35,16 @@ SS = 2               # the ring is drawn at twice the size, then shrunk
 SPECS = {
     "shadow": {"raw": "shadow", "bg": "white", "half": 30, "glow": (120, 60, 200),
                "ring": 430,      # its wobble and violet glow ran to the texture's edge at 470 (SKINS.shadow.ring)
-               "strip": "shadow_strip_bold", "rows": (100, 266)},
+               "strip": "shadow_strip_bold", "rows": (100, 266), "tile": True,
+               "rim": (215, 195, 255)},   # 2 Dec, Luke: black lace lost on dark ground: "inverted shadows"
     "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240),
-                   "strip": "disc_strip_bold", "rows": (90, 274), "stretch": 1.2},
+                   "strip": "disc_strip_bold", "rows": (90, 274), "stretch": 1.2, "tile": True, "pencil": True},
     "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214),
              # 1 Dec, Luke's screenshot: the rays ran off the texture (cut square in game) and the roses, about 10 px on
              # screen, were lost white on white. A smaller ring leaves the rays room; "rows" (the raw's rose row, in its
              # pixels: the cloth above and below cut away) makes the roses fill the band; a grey stretch gives their
              # folds shadow. Wildring.lua's SKINS.holy.ring must match "ring".
-             "ring": 400, "strip": "holy_strip_silver", "rows": (84, 272), "stretch": 1.6},
+             "ring": 400, "strip": "holy_strip_silver", "rows": (84, 272), "stretch": 1.6, "tile": True},
 }
 # "strip": round two's trim (2 Dec, moss_round2.py, in RAW2): five large motifs filling the ribbon, chosen over round
 # one's twenty small ones on Luke's screenshot at true size ("still hard to see somewhat at this magnification")
@@ -69,8 +70,15 @@ def key(path, bg, solid=False):
     ground = np.median(edge, axis=0)
     dist = np.sqrt(((a - ground) ** 2).sum(axis=2)) / math.sqrt(3)
     if solid:
-        alpha = np.clip((dist - 0.05) / 0.08, 0, 1)
-        return np.dstack([a, alpha])
+        # only the ground joined to the picture's edge goes (2 Dec: keying by colour alone made Discipline's white
+        # roses on white ground into holes); fromarray shares a read-only buffer, so the mask is copied before filling
+        m = Image.fromarray(((dist < 0.13) * 255).astype(np.uint8), "L").copy()
+        h, w = dist.shape
+        for x, y in [(x, 0) for x in range(0, w, 4)] + [(x, h - 1) for x in range(0, w, 4)] +                     [(0, y) for y in range(0, h, 4)] + [(w - 1, y) for y in range(0, h, 4)]:
+            if m.getpixel((x, y)) == 255:
+                ImageDraw.floodfill(m, (x, y), 128)
+        alpha = Image.fromarray(((np.asarray(m) != 128) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8))
+        return np.dstack([a, np.asarray(alpha, dtype=np.float32) / 255])
     alpha = np.clip((dist - 0.06) / 0.5, 0, 1) ** 0.8
     col = (a - (1 - alpha[..., None]) * ground) / np.maximum(alpha[..., None], 1e-3)
     return np.dstack([np.clip(col, 0, 1), alpha])
@@ -117,6 +125,55 @@ def glow_under(im, rgb, radius, strength=1.0):
     return Image.alpha_composite(g, im)
 
 
+def tile(strip, fade=40):
+    """One seamless period cut from gap to gap between motifs, its end crossfaded into what comes before its start.
+
+    Mirroring the strip (round one and two) put a motif at each join face to face with its own reflection: Holy's
+    "double headed rose" (Luke, 2 Dec). Gaps are found as the quietest columns in the motifs' middle rows.
+    """
+    h, w = strip.shape[:2]
+    mid = strip[h // 5: h - h // 5]
+    lum = mid[..., :3].mean(axis=2)
+    busy = np.abs(lum - np.median(lum)) * mid[..., 3]            # motifs differ from the cloth around them
+    prof = np.convolve(busy.mean(axis=0), np.ones(31) / 31, mode="same")
+    x0 = int(np.argmin(prof[int(w * 0.08): int(w * 0.42)])) + int(w * 0.08)
+    x1 = int(np.argmin(prof[int(w * 0.58): int(w * 0.92)])) + int(w * 0.58)
+    fade = min(fade, x0)
+    period = strip[:, x0:x1].copy()
+    wgt = np.linspace(0, 1, fade)[None, :, None]
+    period[:, -fade:] = period[:, -fade:] * (1 - wgt) + strip[:, x0 - fade: x0] * wgt
+    return period
+
+
+def pencil(strip):
+    """Fine black pencil lines round and inside light motifs, heavier on the shadow side (lower right), with a white
+    rim of light on the lit side (upper left). Luke on Discipline, 2 Dec: "more fine black pencil lines with minor
+    mixed weights and rim-lighting like effects to carry it". Line widths are in the raw's pixels: the band shows the
+    raw at about a sixth of its size, so a 7 px line arrives as about 1 px.
+    """
+    rgb, a = strip[..., :3], strip[..., 3:]
+    lum = rgb.mean(axis=2)
+    cloth = float(np.median(lum[a[..., 0] > 0.5]))
+    motif = Image.fromarray(((lum > cloth + 0.12) * (a[..., 0] > 0.5) * 255).astype(np.uint8))
+    motif = motif.filter(ImageFilter.MedianFilter(5))
+
+    def shifted(im, dx, dy):
+        return np.asarray(im.transform(im.size, Image.AFFINE, (1, 0, -dx, 0, 1, -dy)), dtype=np.float32) / 255
+
+    m = np.asarray(motif, dtype=np.float32) / 255
+    thin = np.asarray(motif.filter(ImageFilter.MaxFilter(5)), dtype=np.float32) / 255 - m
+    heavy = np.clip(shifted(motif.filter(ImageFilter.MaxFilter(7)), 3, 3) - m, 0, 1)
+    rim = np.clip(m - shifted(motif, 4, 4), 0, 1)                   # inside the motif, where up-left is outside
+    blur = np.asarray(Image.fromarray((lum * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5)),
+                      dtype=np.float32) / 255
+    gy, gx = np.gradient(blur)
+    inner = np.clip(np.hypot(gx, gy) * 14 - 0.15, 0, 0.8) * m      # petal lines: strong edges inside, weighted
+    ink = np.clip(np.maximum(np.maximum(thin, heavy), inner), 0, 0.92)[..., None]
+    out = rgb * (1 - ink) + 0.06 * ink
+    out = out * (1 - rim[..., None] * 0.8) + rim[..., None] * 0.8
+    return np.concatenate([out, np.maximum(a, np.maximum(thin, heavy)[..., None])], axis=2).clip(0, 1)
+
+
 def ring(strip, spec, name):
     """Wraps a keyed strip round the ring: its top outward, mirrored into a seamless period."""
     s = SPECS[name]
@@ -124,7 +181,7 @@ def ring(strip, spec, name):
         strip = strip[s["rows"][0]: s["rows"][1]]
     rows = np.nonzero(strip[..., 3].max(axis=1) > 0.1)[0]          # the trim fills only a band of the render
     strip = strip[max(0, rows[0] - 2): rows[-1] + 3] if len(rows) else strip
-    if s.get("rows"):
+    if s.get("rows") and not s.get("tile"):
         # cut the strip's length so a whole number of mirrored periods goes round with the roses unsquashed
         ring_px = 2 * math.pi * s.get("ring", globals()["RING"])
         rose_w = strip.shape[1] * 2 * s["half"] / strip.shape[0]      # one strip's length on the ring, unsquashed
@@ -136,8 +193,13 @@ def ring(strip, spec, name):
         mid = float(np.median(lum[strip[..., 3] > 0.5]))
         g = np.clip((lum - mid) * stretch + mid, 0, 1)  # neutral: stretching each channel tinted it brown
         strip = np.concatenate([g, g, g * 1.04, strip[..., 3:]], axis=2).clip(0, 1)
+    if s.get("pencil"):
+        strip = pencil(strip)
     RING = s.get("ring", globals()["RING"])          # noqa: N806 (a spec may draw its ring smaller, for room outside)
-    period = np.concatenate([strip, strip[:, ::-1]], axis=1)       # strip + mirror: both joins match
+    if s.get("tile"):
+        period = tile(strip)
+    else:
+        period = np.concatenate([strip, strip[:, ::-1]], axis=1)   # strip + mirror: both joins match
     ph, pw = period.shape[:2]
     n = N * SS
     yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
@@ -170,6 +232,7 @@ def ring(strip, spec, name):
                 rr += rnd.uniform(-2.5, 2.5) + (1.2 if rnd.random() < 0.5 else -1.2)
             d.line(pts, fill=(14, 8, 22, 230), width=1, joint="curve")
         im = glow_under(im, s["glow"], 14, 1.6)
+        im = glow_under(im, s["rim"], 2, 2.6) if s.get("rim") else im   # the lace lifts off dark ground
     elif name == "discipline":                                       # a shield's line inside, exact and faint
         for rr, a in ((RING - half - 14, 90), (RING - half - 17, 40)):
             d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=(235, 238, 248, a), width=2)

@@ -32,10 +32,10 @@ local PRIEST_FILES = { "branch", "sprig_leaf", "moonflower", "leaf_open_w", "lea
 local SKINS = {
     -- band: how far inside the buttons' path the cloth runs, in shares of the screen's height (1 Dec, Luke's
     -- screenshot: "move the icons off it"): a button's radius plus the band's half-width plus a small gap
-    shadow = { dir = "priest_shadow\\", label = "Shadow: black silk lace", branch = 2.2, ring = 430 / 1024, band = -0.05,
+    shadow = { dir = "priest_shadow\\", label = "Shadow: black silk lace", branch = 2.6, ring = 430 / 1024, band = -0.05,
                autumn = { { 1.00, { 0.78, 0.62, 1.00 } }, { 0.50, { 0.52, 0.30, 0.86 } }, { 0.15, { 0.62, 0.08, 0.30 } },
                           { 0.00, { 0.45, 0.02, 0.10 } } } },
-    discipline = { dir = "priest_discipline\\", label = "Discipline: grey cotton", branch = 1.8, band = -0.04,
+    discipline = { dir = "priest_discipline\\", label = "Discipline: grey cotton", branch = 2.8, band = -0.04,
                    autumn = { { 1.00, { 0.96, 0.96, 0.98 } }, { 0.50, { 0.70, 0.71, 0.75 } }, { 0.15, { 0.66, 0.12, 0.16 } },
                               { 0.00, { 0.45, 0.04, 0.08 } } } },
     -- ring: its texture's ring is drawn smaller than the druid's (470), to leave the rays room (priest_art.py "ring")
