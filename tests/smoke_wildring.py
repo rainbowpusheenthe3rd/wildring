@@ -1235,6 +1235,31 @@ def main():
     assert ns.skin.name == "holy" and G.WildringChar.look == "holy", "a fixed look wins"
     G.SlashCmdList.WILDRING("look auto")
     assert ns.skin.name == "shadow" and G.WildringChar.look is None, "auto again"
+
+    # the lining under lace (2 Dec): a band beneath Shadow's cloth at the cloth's opacity, blended to half, fading in
+    # a fight, or off; a look without lace has none
+    def tex_ending(suffix):
+        return [x for x in G.textures.values() if isinstance(x.path, str) and x.path.endswith(suffix)]
+    ns.Refresh()
+    lining, cloth = tex_ending("priest_shadow\\lining"), tex_ending("priest_shadow\\branch")
+    assert len(lining) == 2 and all(x.shown for x in lining), "Shadow's lace has its lining, both halves"
+    assert abs(lining[0].alpha - cloth[0].alpha) < 1e-6, ("full by default: the cloth's own opacity",
+                                                          lining[0].alpha, cloth[0].alpha)
+    G.SlashCmdList.WILDRING("lining blend")
+    assert G.WildringChar.lining == "blend" and abs(lining[0].alpha - 0.5 * cloth[0].alpha) < 1e-6, "blend: half"
+    G.SlashCmdList.WILDRING("lining shift")
+    assert ns.LiningShare(0) == 1 and abs(ns.LiningShare(1) - 0.25) < 1e-6, "shift: full at rest, a quarter closed"
+    G.SlashCmdList.WILDRING("lining off")
+    assert not any(x.shown for x in lining), "off: no lining"
+    G.SlashCmdList.WILDRING("lining full")
+    G.SlashCmdList.WILDRING("look discipline")
+    assert not any(x.shown for x in lining), "Discipline's cotton has no lining"
+    G.SlashCmdList.WILDRING("look corset")
+    assert ns.skin.name == "corset" and all(x.shown for x in lining) and \
+        lining[0].path.endswith("priest_corset\\lining"), "the corset test look is lined too"
+    G.SlashCmdList.WILDRING("look auto")
+    assert ns.skin.name == "shadow", "auto again"
+    print("lining: under lace at the cloth's opacity; blend, fading in a fight, or off; none under solid cloth")
     n = len(G.played)
     lua.execute("combat = true")
     fire(E, "PLAYER_REGEN_DISABLED")

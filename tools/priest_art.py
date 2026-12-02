@@ -36,7 +36,9 @@ SPECS = {
     "shadow": {"raw": "shadow", "bg": "white", "half": 30, "glow": (120, 60, 200),
                "ring": 430,      # its wobble and violet glow ran to the texture's edge at 470 (SKINS.shadow.ring)
                "strip": "shadow_strip_bold", "rows": (100, 266), "tile": True,
-               "rim": (228, 218, 245)},   # 2 Dec, Luke: black lace lost on dark ground: "inverted shadows"
+               # 2 Dec, Luke: black lace lost on dark ground ("inverted shadows"). A pale lining under the lace (lining.tga)
+               # took over from a blurred rim, which read as "crayon waterbrush" at this size.
+               "lining": (242, 232, 234)},
     "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240),
                    "strip": "disc_strip_bold", "rows": (90, 274), "stretch": 1.2, "tile": True, "pencil": True},
     "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214),
@@ -48,7 +50,7 @@ SPECS = {
     # a test look (2 Dec, `/wildring look corset`): class_rings' "laced black lace" (MOSS seed 3101), Luke's maybe:
     # "SEXUALLY FABULOUS" zoomed in, lost in game. Drawn as Shadow (its roses, threads, sounds) with the blacks lifted.
     "corset": {"like": "shadow", "raw": "shadow", "bg": "white", "solid": True, "half": 30, "glow": (120, 60, 200),
-               "ring": 430, "tile": True, "rim": (228, 218, 245), "lift": (0.75, 1.8),
+               "ring": 430, "tile": True, "lining": (242, 232, 234), "lift": (0.75, 1.8),
                "strip_path": r"<WILDRING_MOCKUPS>\class_rings\raw\priest_shadow_corset.png"},
 }
 # "strip": round two's trim (2 Dec, moss_round2.py, in RAW2): five large motifs filling the ribbon, chosen over round
@@ -274,6 +276,16 @@ def ring(strip, spec, name):
         rays = rays.filter(ImageFilter.GaussianBlur(1.2))
         im = Image.alpha_composite(rays, im)
         im = glow_under(im, s["glow"], 10, 1.3)
+    if s.get("rim_line"):
+        # 2 Dec, Luke: a blurred rim at this size reads as "crayon waterbrush". A crisp edge instead: one hard pixel
+        # of colour just outside the cloth, like an inked outline (experiment).
+        a = im.getchannel("A")
+        line = np.clip(np.asarray(a.filter(ImageFilter.MaxFilter(3)), dtype=np.float32)
+                       - np.asarray(a, dtype=np.float32), 0, 255)
+        line = np.where(line > 60, 255 * s.get("rim_line_k", 0.9), 0).astype(np.uint8)
+        edge = Image.new("RGBA", im.size, (*s["rim_line"], 0))
+        edge.putalpha(Image.fromarray(line, "L"))
+        im = Image.alpha_composite(edge, im)
     # the game splits the ring into two halves at the top and bottom; cloth this wide showed a straight cut there
     # (1 Dec, Luke's screenshot), so the band thins away over the last ENDS degrees of each half
     yy, xx = np.mgrid[0:N, 0:N]
@@ -286,6 +298,36 @@ def ring(strip, spec, name):
     a = px[..., 3]
     beyond = a[np.hypot(xx - N / 2, yy - N / 2) > EDGE].max()
     assert beyond < 8, f"{name}: ink reaches the texture's edge (alpha {beyond}); the game would cut it square"
+    return im
+
+
+def lining_tex(name):
+    """The lining under a lace look's cloth: a plain band in s["lining"], the cloth's own shape, inset a little.
+
+    2 Dec, Luke: the strips look pure because the lace sits on clean ground; in game its holes show grass. Lingerie
+    lace sits over a lining. Its own texture (lining.tga) so Wildring can show it full, blended, fading in a fight,
+    or not at all. Fully opaque here: the addon sets its opacity.
+    """
+    s = SPECS[name]
+    kind = s.get("like", name)
+    ring_r, half = s.get("ring", RING), s["half"] * s.get("lining_inset", 0.8)
+    n = N * SS
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    dx, dy = xx - n / 2, n / 2 - yy
+    r = np.sqrt(dx * dx + dy * dy) / SS
+    th = (np.arctan2(dy, dx) % (2 * math.pi)) / (2 * math.pi)
+    wobble = 0
+    if kind == "shadow":                                             # follows the lace's wander
+        wobble = 6 * np.sin(th * 2 * math.pi * 3 + 0.7) + 3 * np.sin(th * 2 * math.pi * 11 + 2.1)
+    band = (np.abs(r - (ring_r + wobble)) < half).astype(np.float32)
+    a = Image.fromarray((band * 255).astype(np.uint8), "L").resize((N, N), Image.LANCZOS)
+    a = a.filter(ImageFilter.GaussianBlur(1.5))                      # a soft edge: the lace's scallops overhang it
+    yy, xx = np.mgrid[0:N, 0:N]
+    deg = np.degrees(np.arctan2(N / 2 - yy, xx - N / 2)) % 180
+    t = np.clip(np.abs(deg - 90) / ENDS, 0, 1)
+    alpha = (np.asarray(a, dtype=np.float32) * t * t * (3 - 2 * t)).astype(np.uint8)
+    im = Image.new("RGBA", (N, N), (*s["lining"], 0))
+    im.putalpha(Image.fromarray(alpha, "L"))
     return im
 
 
@@ -353,6 +395,8 @@ def spec_set(name):
                   RAW2 / f"{s['strip']}.png" if s.get("strip") else RAW / f"{s['raw']}_strip.png")
     strip = key(strip_path, s["bg"], s.get("solid", False))
     files["branch"] = ring(strip, s, name)
+    if s.get("lining"):
+        files["lining"] = lining_tex(name)
     rose = crop_square(to_img(key(RAW / f"{s['raw']}_rose.png", s["bg"], s.get("solid", False))))
     leaf = crop_square(to_img(key(RAW / f"{s['raw']}_leaf.png", s["bg"], s.get("solid", False))))
     rose, leaf = grey(rose), grey(leaf)                  # Luke's palette is black, grey and white (Holy's had green)

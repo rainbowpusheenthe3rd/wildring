@@ -33,6 +33,7 @@ local SKINS = {
     -- band: how far inside the buttons' path the cloth runs, in shares of the screen's height (1 Dec, Luke's
     -- screenshot: "move the icons off it"): a button's radius plus the band's half-width plus a small gap
     shadow = { dir = "priest_shadow\\", label = "Shadow: black silk lace", branch = 2.5, ring = 430 / 1024, band = -0.05,
+               lining = true,
                autumn = { { 1.00, { 0.78, 0.62, 1.00 } }, { 0.50, { 0.52, 0.30, 0.86 } }, { 0.15, { 0.62, 0.08, 0.30 } },
                           { 0.00, { 0.45, 0.02, 0.10 } } } },
     discipline = { dir = "priest_discipline\\", label = "Discipline: grey cotton", branch = 2.5, band = -0.04,
@@ -46,10 +47,11 @@ local SKINS = {
 -- A test look, chosen only by hand (/wildring look corset; 2 Dec): Shadow's laced corset lace with its blacks
 -- lifted, to compare in game. It wears Shadow's sounds (like) and rose colours; auto never picks it.
 SKINS.corset = { dir = "priest_corset\\", label = "Shadow, test: laced black lace", branch = 2.5, ring = 430 / 1024,
-                 band = -0.05, like = "shadow", autumn = SKINS.shadow.autumn }
+                 band = -0.05, like = "shadow", lining = true, autumn = SKINS.shadow.autumn }
 for name, s in pairs(SKINS) do
     s.name, s.files = name, {}
     for _, f in ipairs(PRIEST_FILES) do s.files[f] = true end
+    if s.lining then s.files.lining = true end      -- lining.tga: a plain band under lace (WildringChar.lining)
 end
 ns.SKINS = SKINS
 local skin                    -- the skin in force, or nil for the druid's own art
@@ -372,6 +374,28 @@ for i, side in ipairs({ { 0, 0.5 }, { 0.5, 1 } }) do
     halves[i] = Tex(art, "branch", "BORDER")
     halves[i]:SetTexCoord(side[1], side[2], 0, 1)
 end
+-- The lining: a plain pale band under a lace look's cloth (skin.lining), so the lace's holes show lining, not grass
+-- (2 Dec, Luke: the strips read pure because the lace sits on clean ground). Shown only for a lined skin.
+local linings = {}
+for i, side in ipairs({ { 0, 0.5 }, { 0.5, 1 } }) do
+    linings[i] = Tex(art, "lining", "BACKGROUND")
+    linings[i]:SetTexCoord(side[1], side[2], 0, 1)
+    linings[i]:Hide()
+end
+
+-- How the lining shows (WildringChar.lining): "full", "blend" (half, the world shows through), "shift" (full at
+-- rest, easing down as the ring closes for a fight so the world stays readable), or "off". Its share of the cloth's
+-- own opacity.
+local LINING_MODES = { "full", "blend", "shift", "off" }
+local LINING_LABEL = { full = "Full", blend = "Blend", shift = "Fades in a fight", off = "Off" }
+local function LiningShare(fight)
+    local m = char and char.lining or "full"
+    if m == "off" then return 0 end
+    if m == "blend" then return 0.5 end
+    if m == "shift" then return 1 - 0.75 * fight end
+    return 1
+end
+ns.LiningShare = LiningShare
 -- The branch's leaves and moonflowers: 48 beats round the whole branch, leaf and flower in turn, as they were baked
 -- into the branch until 29 Nov. Each sits on its beat when that's clear, otherwise at the nearest clear spot, so none
 -- covers an icon, a key circle or a rank label (29 Nov: Luke, "position the white flowers and leaves so they're fully
@@ -1682,7 +1706,7 @@ local function Place(k)
         -- a skin's band is wide cloth, not a twig the buttons can sit on: it runs just inside them (skin.band)
         local r = rPath + (skin and skin.band or 0) * H
         local size = r / (skin and skin.ring or ART_RING)
-        for _, x in ipairs({ halves[i] }) do
+        for _, x in ipairs({ halves[i], linings[i] }) do
             x:SetSize(size / 2, size)
             x:ClearAllPoints()
             x:SetPoint("CENTER", UIParent, "CENTER", cx + side * size / 4, Lift() * H)
@@ -1841,7 +1865,11 @@ function ns.Refresh()
     end
     for i = 1, 2 do
         -- a skin's ring is thinner stuff than the branch, so it may show stronger (skin.branch)
-        halves[i]:SetAlpha(math.min(1, (skin and skin.branch or 1) * (hovering and 0.6 or Op(lerp(0.35, 0.22, fight)))))
+        local cloth = math.min(1, (skin and skin.branch or 1) * (hovering and 0.6 or Op(lerp(0.35, 0.22, fight))))
+        halves[i]:SetAlpha(cloth)
+        local share = (skin and skin.lining) and LiningShare(fight) or 0
+        linings[i]:SetShown(share > 0)
+        linings[i]:SetAlpha(cloth * share)
     end
     for _, f in ipairs(sprigs) do
         f:SetShown(f.room and not f.claimed and (not f.flower or fight < 1))
@@ -2717,6 +2745,30 @@ function ns.TogglePanel()
         end)
         panel.mapSlider = Slider("Minimap at rest", 0.2, 1, function() return char.mapAlpha or 0.6 end,
             function(v) char.mapAlpha = v end)
+        -- the lining under a lace look: a click steps Full, Blend, Fades in a fight, Off (2 Dec)
+        do
+            local b = CreateFrame("Button", nil, panel)
+            b:SetSize(216, 18)
+            b:SetPoint("TOPLEFT", 12, y)
+            b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            b.text:SetPoint("LEFT")
+            b:SetScript("OnClick", function()
+                local now = char.lining or "full"
+                for i, m in ipairs(LINING_MODES) do
+                    if m == now then char.lining = LINING_MODES[i % #LINING_MODES + 1] break end
+                end
+                ns.Refresh()
+                panel.Refresh()
+            end)
+            b.Refresh = function()
+                local s = ns.ChooseSkin()
+                b.text:SetText(("Lace lining: %s%s"):format(LINING_LABEL[char.lining or "full"],
+                    (s and s.lining) and "" or " (this look has none)"))
+            end
+            rows[#rows + 1] = b
+            panel.lining = b
+            y = y - 26
+        end
         -- the ring's height, -20% to +10% of the screen (moving it re-places the secure buttons: out of combat)
         panel.liftSlider = Slider("Ring height", -0.2, 0.1, function() return char.lift or LIFT_DEFAULT end, function(v)
             if InCombatLockdown() then return end
@@ -3906,6 +3958,15 @@ SlashCmdList.WILDRING = function(msg)
         local s = ns.ChooseSkin()
         print(("|cffa8d39fWildring|r look: %s (%s). /wildring look shadow | discipline | holy | corset | auto"):format(
             s and s.label or "the druid's branch", char.look and "fixed" or "auto: Shadowform, then your talents"))
+    elseif msg:match("^lining") then
+        local want = msg:match("^lining%s+(%a+)")
+        if want and LINING_LABEL[want] then
+            char.lining = want
+            ns.Refresh()
+        end
+        local s = ns.ChooseSkin()
+        print(("|cffa8d39fWildring|r lining: %s%s. /wildring lining full | blend | shift | off"):format(
+            LINING_LABEL[char.lining or "full"], (s and s.lining) and "" or " (this look has no lining)"))
     elseif msg == "sound" then
         char.sound = char.sound == false
         print("|cffa8d39fWildring|r sounds " .. (char.sound and "on" or "off"))
