@@ -36,7 +36,7 @@ SPECS = {
     "shadow": {"raw": "shadow", "bg": "white", "half": 30, "glow": (120, 60, 200),
                "ring": 430,      # its wobble and violet glow ran to the texture's edge at 470 (SKINS.shadow.ring)
                "strip": "shadow_strip_bold", "rows": (100, 266), "tile": True,
-               "rim": (215, 195, 255)},   # 2 Dec, Luke: black lace lost on dark ground: "inverted shadows"
+               "rim": (228, 218, 245)},   # 2 Dec, Luke: black lace lost on dark ground: "inverted shadows"
     "discipline": {"raw": "disc", "bg": "white", "solid": True, "half": 20, "glow": (225, 228, 240),
                    "strip": "disc_strip_bold", "rows": (90, 274), "stretch": 1.2, "tile": True, "pencil": True},
     "holy": {"raw": "holy", "bg": "black", "solid": True, "half": 26, "glow": (255, 244, 214),
@@ -162,15 +162,15 @@ def pencil(strip):
 
     m = np.asarray(motif, dtype=np.float32) / 255
     thin = np.asarray(motif.filter(ImageFilter.MaxFilter(5)), dtype=np.float32) / 255 - m
-    heavy = np.clip(shifted(motif.filter(ImageFilter.MaxFilter(7)), 3, 3) - m, 0, 1)
+    heavy = np.clip(shifted(motif.filter(ImageFilter.MaxFilter(5)), 2, 2) - m, 0, 1)
     rim = np.clip(m - shifted(motif, 4, 4), 0, 1)                   # inside the motif, where up-left is outside
     blur = np.asarray(Image.fromarray((lum * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5)),
                       dtype=np.float32) / 255
     gy, gx = np.gradient(blur)
-    inner = np.clip(np.hypot(gx, gy) * 14 - 0.15, 0, 0.8) * m      # petal lines: strong edges inside, weighted
-    ink = np.clip(np.maximum(np.maximum(thin, heavy), inner), 0, 0.92)[..., None]
+    inner = np.clip(np.hypot(gx, gy) * 10 - 0.2, 0, 0.5) * m      # petal lines: strong edges inside, weighted
+    ink = np.clip(np.maximum(np.maximum(thin, heavy), inner), 0, 0.7)[..., None]
     out = rgb * (1 - ink) + 0.06 * ink
-    out = out * (1 - rim[..., None] * 0.8) + rim[..., None] * 0.8
+    out = out * (1 - rim[..., None] * 0.45) + rim[..., None] * 0.45
     return np.concatenate([out, np.maximum(a, np.maximum(thin, heavy)[..., None])], axis=2).clip(0, 1)
 
 
@@ -231,8 +231,8 @@ def ring(strip, spec, name):
                 aa += rnd.uniform(0.004, 0.012)
                 rr += rnd.uniform(-2.5, 2.5) + (1.2 if rnd.random() < 0.5 else -1.2)
             d.line(pts, fill=(14, 8, 22, 230), width=1, joint="curve")
-        im = glow_under(im, s["glow"], 14, 1.6)
-        im = glow_under(im, s["rim"], 2, 2.6) if s.get("rim") else im   # the lace lifts off dark ground
+        im = glow_under(im, s["glow"], 6, 0.45)   # 2 Dec, Luke: the 14 px violet glow was "a purple smear ... crude"
+        im = glow_under(im, s["rim"], 1, 1.5) if s.get("rim") else im   # the lace lifts off dark ground
     elif name == "discipline":                                       # a shield's line inside, exact and faint
         for rr, a in ((RING - half - 14, 90), (RING - half - 17, 40)):
             d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=(235, 238, 248, a), width=2)
