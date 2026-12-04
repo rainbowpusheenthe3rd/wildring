@@ -90,6 +90,8 @@ local function region(name)
   function r:CreateTexture() local x = region() textures[#textures + 1] = x return x end
   function r:CreateMaskTexture() return region() end
   function r:CreateFontString() local x = region() function x:SetText(v) self.text = v end function x:GetText() return self.text end function x:SetFormattedText(f, ...) self.text = f:format(...) end return x end
+  function r:SetFrameLevel(l) self.level = l end
+  function r:GetFrameLevel() return self.level or 1 end
   function r:GetWidth() return self.w or 1920 end
   function r:GetHeight() return self.h or 1080 end
   return r
@@ -1363,6 +1365,9 @@ def main():
 
     # moveable: drag the moon; its place saves, the fan opens toward the middle, the pocket follows
     moonf = G.WildringFanMoon
+    fanf = G.WildringFan
+    assert not same(fanf.parent, moonf) and moonf.level > fanf.level, "the fan's disc lies under the moon, not over it"
+    assert all(b.level < moonf.level for b in [m1.button] + ranks), "nothing in the fan covers the moon"
     moonf.scripts.OnDragStart(moonf)
     assert moonf.moving
     moonf.x, moonf.y = 0.3 * 1080, 0.35 * 1080                 # dropped up and to the right

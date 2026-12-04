@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The moon can really be dragged now: once hovered, the fan's own area lay over the moon and took the mouse. It now sits under the moon.
 - The moon moves: drag it (unlocked, or with Shift) and the fan and pocket bar come with it. Its place is saved; in the top half of the screen the fan opens downward, and the pocket always runs toward the middle. `/wildring moon home` puts it back.
 - The moon's fan: drag any of its icons to the ring or the new pocket bar (the fan keeps it); a lower rank stays that rank on the ring. Right-click the moon, `/wildring lock` or the options panel locks the icons; Shift-drag still moves them, as on the game's own bars. The moon rests at 20%, set in the panel ("Moon at rest").
 - A pocket bar: eight slots in a row right of the moon for anything you drag there (spells at the rank dragged, items, macros). Filled slots rest at 10% ("Pocket bar at rest" in the panel) and come up full under the mouse; empty ones show only while you're holding something to drop. Dropping on a full slot swaps. Kept per character; changes out of combat, casts in a fight.

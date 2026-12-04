@@ -1598,14 +1598,19 @@ fanMoon.tex:SetAllPoints()
 fanMoon:SetAlpha(FAN_REST)
 fanMoon:RegisterForClicks("RightButtonUp")
 -- the families' disc round the moon: catches the mouse between them while the fan is open
-local fan = CreateFrame("Frame", "WildringFan", fanMoon, "SecureHandlerEnterLeaveTemplate")
-fan:SetPoint("CENTER")
+-- A sibling of the moon, drawn under it (3 Dec: as the moon's child its disc lay over the moon and took the mouse,
+-- so the moon couldn't be dragged)
+local fan = CreateFrame("Frame", "WildringFan", header, "SecureHandlerEnterLeaveTemplate")
+fan:SetFrameStrata("MEDIUM")
+fan:SetPoint("CENTER", fanMoon, "CENTER")
+fanMoon:SetFrameLevel((header:GetFrameLevel() or 0) + 20)    -- over the fan and everything in it
+fan:SetFrameLevel((header:GetFrameLevel() or 0) + 2)
 fan:EnableMouse(true)
 fan:Hide()
 -- closes the fan and every open level unless the mouse is on the moon, the families' disc or an open level
 local FAN_CLOSE = [[
     local f = self:GetFrameRef("fan")
-    local over = f:GetParent():IsUnderMouse() or f:IsUnderMouse()
+    local over = f:GetFrameRef("moon"):IsUnderMouse() or f:IsUnderMouse()
     local n = f:GetAttribute("ng") or 0
     for j = 1, n do
         local g = f:GetFrameRef("g" .. j)
@@ -1629,6 +1634,7 @@ local FAN_SHUT = [[
 ]]
 Ref(fanMoon, "fan", fan)
 Ref(fan, "fan", fan)
+Ref(fan, "moon", fanMoon)
 fanMoon:SetAttribute("_onenter", [[ self:GetFrameRef("fan"):Show() ]])
 fanMoon:SetAttribute("_onleave", FAN_CLOSE)
 fan:SetAttribute("_onleave", FAN_CLOSE)
