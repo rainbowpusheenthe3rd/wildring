@@ -1271,6 +1271,54 @@ def main():
     assert len(G.played) == n + 1, "sounds off: the calm is silent"
     print("priest: roses and flowers for its buffs; Shadow, Discipline or Holy by talents, Shadowform, or a fixed look")
 
+    # the moon's fan: families over the moon, their kin on a wider arc, a member's lower ranks in a line beyond it
+    lua.execute("""
+      function UnitClass() return "Druid", "DRUID" end
+      C_Item = { GetItemCount = function(id) return id == 6948 and 1 or 0 end }
+    """)
+    book = lua.eval("""{
+      ["Teleport: Moonglade"] = { ids = { [0] = 18960 } },
+      ["Travel Form"] = { ids = { [0] = 783 } },
+      ["Rebirth"] = { ids = { [1] = 20484, [2] = 20739 }, top = 2 },
+      ["Mark of the Wild"] = { ids = { [1] = 1126, [2] = 5232, [3] = 6756 }, top = 3 },
+      ["Thorns"] = { ids = { [1] = 467 }, top = 1 },
+    }""")
+    ns.Book = lua.eval("function(b) return function() return b end end")(book)
+    lua.execute("combat = true")
+    assert ns.SetupFan() is False, "not in a fight"
+    lua.execute("combat = false")
+    assert ns.SetupFan() is True
+    tree = ns.fanTree
+    heads = [tree[i].head for i in range(1, len(tree) + 1)]
+    assert [h.label for h in heads] == ["Teleport: Moonglade", "Travel Form", "Rebirth", "Mark of the Wild"], \
+        "families you know nothing of (cleansing) are left out; Hearthstone joins Moonglade's"
+    assert heads[0].x < 0 < heads[-1].x and all(h.y > 0 for h in heads), "an arc over the moon, left to right"
+    moonglade = tree[1].members
+    assert [moonglade[j].button.label for j in range(1, len(moonglade) + 1)] == ["Teleport: Moonglade", "Hearthstone"]
+    hs = moonglade[2].button
+    assert hs.attrs["type"] == "item" and hs.attrs["item"] == "item:6948"
+    mark = tree[4]
+    m1 = mark.members[1]
+    assert m1.button.attrs["spell"] == "Mark of the Wild" and m1.button.rank.text == "R3", "a member at its best rank"
+    ranks = [m1.ranks[q] for q in range(1, len(m1.ranks) + 1)]
+    assert [r.attrs["spell"] for r in ranks] == ["Mark of the Wild(Rank 2)", "Mark of the Wild(Rank 1)"]
+    d = [math.hypot(b.x, b.y) for b in [m1.button] + ranks]
+    assert d == sorted(d) and all(abs(math.atan2(r.y, r.x) - math.atan2(m1.button.y, m1.button.x)) < 1e-9 for r in ranks), \
+        "ranks in a line outward from their member"
+    assert mark.members[2].group is None, "Thorns has one rank: nothing to open"
+    assert heads[3].attrs["haskids"] and same(heads[3].refs["kids"], mark.group), "a family opens its kin"
+    assert heads[0].attrs["nsib"] == 4 and m1.button.attrs["nsib"] == 1, "hovering hides the siblings' levels"
+    assert not mark.group.shown and not m1.group.shown, "every level hidden until hovered"
+    assert same(m1.group.parent, mark.group), "a member's ranks close with its family"
+    for b in [m1.button] + ranks:
+        bx0, by0, bx1, by1 = (m1.group.box[i] for i in range(1, 5))
+        assert bx0 <= b.x <= bx1 and by0 <= b.y <= by1, "a level's frame covers its buttons, so gaps keep it open"
+    for k in ("_onenter", "_onleave"):
+        v = G.WildringFanMoon.attrs[k]
+        assert lua.eval("function(s) return loadstring(s) ~= nil end")(v), k
+    assert G.WildringFan.attrs["ng"] >= 2
+    print("the moon's fan: families over the moon, kin on hover, lower ranks beyond; only what you know; not in a fight")
+
 
 if __name__ == "__main__":
     main()

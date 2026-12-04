@@ -26,6 +26,8 @@ Early and changing quickly: built to be played with and reshaped.
 - **Your HoTs and your target's DoTs, live in a fight**: Blizzard's own buff frame just under you, your target's frame at the top of the ring.
 - **A glowing bellflower** hangs off the branch by the moon and opens the settings: the ring's opacity out of
   combat and in combat (each 10% to 100%, 100% fully vivid; moving one shows that look) and the minimap.
+- **Now and then, a hover away.** A faint moon at the bottom fans out the spells you need only sometimes
+  (Moonglade, Rebirth, Travel Form, your buffs and cures); hover one for its kin, and those for their ranks.
 - **The moon at the top** opens map, quests, bags, character, spellbook and the game menu, and closes after.
   Right-click it for the same settings, among them the minimap switch: on for herbing and mining, it rests
   translucent (its own slider) and comes up full under the mouse.

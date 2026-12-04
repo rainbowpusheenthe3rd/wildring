@@ -1550,6 +1550,319 @@ local function SetupTokens()
 end
 ns.SetupTokens = SetupTokens
 
+------------------------------------------------------------------------------------------- the moon's fan
+do -- in a block of its own: the main chunk is near Lua's 200-local limit
+-- The spells you want now and then, a hover away (3 Dec: Luke, "a moon icon and hovering over it give the spells
+-- and hovering over those gives the semantically related one ... easy to get to the spells and their different
+-- ranks and related ones but also keep it minimalist"). One faint moon at the bottom centre. Hover it: one button
+-- per family fans out above it. Hover a family: its members on a wider arc. Hover a member: its lower ranks in a
+-- line beyond it. Click anything to cast it; the fan closes, as it does once the mouse is off every open level.
+-- All shown and hidden by secure snippets, so it works in a fight (Rebirth). Built out of combat from what you
+-- know; a family you know nothing of is left out.
+local HEARTH = 6948                                      -- the Hearthstone item
+local FAMILIES = {
+    DRUID = {
+        { "Teleport: Moonglade", "Hearthstone" },                                   -- far travel
+        { "Travel Form", "Aquatic Form", "Dash" },                                  -- getting about
+        { "Rebirth" },                                                              -- bringing back
+        { "Mark of the Wild", "Gift of the Wild", "Thorns", "Omen of Clarity" },    -- buffs
+        { "Remove Curse", "Cure Poison", "Abolish Poison" },                        -- cleansing
+    },
+    PRIEST = {
+        { "Resurrection" },
+        { "Power Word: Fortitude", "Prayer of Fortitude", "Divine Spirit", "Prayer of Spirit",
+          "Shadow Protection", "Prayer of Shadow Protection" },
+        { "Inner Fire", "Fear Ward", "Elune's Grace", "Shadowguard", "Touch of Weakness" },
+        { "Levitate", "Mind Vision" },
+        { "Dispel Magic", "Cure Disease", "Abolish Disease" },
+        { "Hearthstone" },
+    },
+    OTHER = { { "Hearthstone" } },
+}
+ns.FAMILIES = FAMILIES
+-- radii and steps as shares of the screen's height: families at r1, members at r2, ranks step3 apart beyond them
+local FAN = { r1 = 0.075, r2 = 0.125, step2 = 0.042, step3 = 0.03, size1 = 0.036, size2 = 0.034, size3 = 0.026 }
+ns.FAN = FAN
+local FAN_REST = 0.3                                    -- the moon's opacity with the mouse away
+
+local fanMoon = CreateFrame("Button", "WildringFanMoon", header, "SecureHandlerEnterLeaveTemplate")
+fanMoon:SetFrameStrata("MEDIUM")
+fanMoon.tex = Tex(fanMoon, "moon")
+fanMoon.tex:SetAllPoints()
+fanMoon:SetAlpha(FAN_REST)
+-- the families' disc round the moon: catches the mouse between them while the fan is open
+local fan = CreateFrame("Frame", "WildringFan", fanMoon, "SecureHandlerEnterLeaveTemplate")
+fan:SetPoint("CENTER")
+fan:EnableMouse(true)
+fan:Hide()
+-- closes the fan and every open level unless the mouse is on the moon, the families' disc or an open level
+local FAN_CLOSE = [[
+    local f = self:GetFrameRef("fan")
+    local over = f:GetParent():IsUnderMouse() or f:IsUnderMouse()
+    local n = f:GetAttribute("ng") or 0
+    for j = 1, n do
+        local g = f:GetFrameRef("g" .. j)
+        if g and g:IsVisible() and g:IsUnderMouse() then over = true end
+    end
+    if not over then
+        for j = 1, n do
+            local g = f:GetFrameRef("g" .. j)
+            if g then g:Hide() end
+        end
+        f:Hide()
+    end
+]]
+local FAN_SHUT = [[
+    local f = self:GetFrameRef("fan")
+    for j = 1, f:GetAttribute("ng") or 0 do
+        local g = f:GetFrameRef("g" .. j)
+        if g then g:Hide() end
+    end
+    f:Hide()
+]]
+Ref(fanMoon, "fan", fan)
+Ref(fan, "fan", fan)
+fanMoon:SetAttribute("_onenter", [[ self:GetFrameRef("fan"):Show() ]])
+fanMoon:SetAttribute("_onleave", FAN_CLOSE)
+fan:SetAttribute("_onleave", FAN_CLOSE)
+fan:HookScript("OnShow", function() fanMoon:SetAlpha(1) end)
+fan:HookScript("OnHide", function() fanMoon:SetAlpha(fanMoon:IsMouseOver() and 1 or FAN_REST) end)
+fanMoon:HookScript("OnEnter", function(self)
+    self:SetAlpha(1)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Now and then")
+    GameTooltip:AddLine("Hover a spell for its kin, and those for their ranks", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+end)
+fanMoon:HookScript("OnLeave", function(self)
+    GameTooltip:Hide()
+    if not fan:IsShown() then self:SetAlpha(FAN_REST) end
+end)
+ns.fanMoon, ns.fan = fanMoon, fan
+
+local fanButtons, fanGroups = {}, {}
+--- One hover level (a family's members, or a member's ranks): a frame over just the area its buttons cover, with
+-- the button that opens it, so moving between them keeps it open. Hidden until that button is hovered.
+local function FanGroup(i)
+    local g = fanGroups[i]
+    if not g then
+        g = CreateFrame("Frame", "WildringFanGroup" .. i, fan, "SecureHandlerEnterLeaveTemplate")
+        g:EnableMouse(true)
+        Ref(g, "fan", fan)
+        g:SetAttribute("_onleave", FAN_CLOSE)
+        Ref(fan, "g" .. i, g)
+        fanGroups[i] = g
+    end
+    g:Hide()
+    return g
+end
+
+--- A casting button of the fan.
+local function FanButton(i)
+    local b = fanButtons[i]
+    if b then return b end
+    b = CreateFrame("Button", "WildringFanButton" .. i, fan, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.rank = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.rank:SetPoint("BOTTOMRIGHT", 2, -2)
+    Ref(b, "fan", fan)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.item)
+        elseif self.spellID and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(self.spellID)
+        else GameTooltip:SetText(self.label or "") end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- hovering shows this button's own level (its kin or its ranks) and hides its siblings' levels
+    SecureHandlerWrapScript(b, "OnEnter", fan, [[
+        for j = 1, self:GetAttribute("nsib") or 0 do
+            local s = self:GetFrameRef("sib" .. j)
+            if s then s:Hide() end
+        end
+        if self:GetAttribute("haskids") then self:GetFrameRef("kids"):Show() end
+    ]])
+    SecureHandlerWrapScript(b, "OnClick", fan, "", FAN_SHUT)
+    SecureHandlerWrapScript(b, "OnLeave", fan, "", FAN_CLOSE)
+    fanButtons[i] = b
+    return b
+end
+
+local function SpellIcon(id)
+    if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
+    if GetSpellTexture then return GetSpellTexture(id) end
+end
+
+--- What you can cast of a name: { name =, ranks = { highest first: { r =, id = } } }, { name =, item = } for the
+-- Hearthstone, or nil when you know none of it.
+local function Known(name, book)
+    if name == "Hearthstone" then
+        local n = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(HEARTH))
+            or (GetItemCount and GetItemCount(HEARTH)) or 0
+        return n > 0 and { name = name, item = HEARTH } or nil
+    end
+    local b = book[name]
+    if not b then return nil end
+    local ranks = {}
+    for r, id in pairs(b.ids) do ranks[#ranks + 1] = { r = r, id = id } end
+    table.sort(ranks, function(a, c) return a.r > c.r end)
+    return { name = name, ranks = ranks }
+end
+ns.FanKnown = Known
+
+--- The fan's families for your class, kept to what you know.
+-- Args:
+--   book: ns.Book()'s spellbook.
+-- Returns:
+--   a list of families, each a list of Known entries, the family's first known spell first.
+function ns.FanFamilies(book)
+    local class = UnitClass and select(2, UnitClass("player"))
+    local out = {}
+    for _, fam in ipairs(FAMILIES[class or ""] or FAMILIES.OTHER) do
+        local kin = {}
+        for _, n in ipairs(fam) do
+            local k = Known(n, book)
+            if k then kin[#kin + 1] = k end
+        end
+        if #kin > 0 then out[#out + 1] = kin end
+    end
+    return out
+end
+
+--- Points a button at one rank of a spell (or the Hearthstone), sized and placed at (x, y) off the moon.
+local function Aim(b, k, rk, size, x, y, parent)
+    b:SetParent(parent)
+    b:SetFrameLevel((parent:GetFrameLevel() or 0) + 5)       -- over the level frames that share its area
+    b:SetSize(size * H, size * H)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", fanMoon, "CENTER", x, y)
+    b.label, b.item, b.spellID, b.cast = k.name, nil, nil, nil
+    if k.item then
+        b:SetAttribute("type", "item")
+        b:SetAttribute("item", "item:" .. k.item)
+        b.item = k.item
+        b.icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(k.item))
+            or (GetItemIcon and GetItemIcon(k.item)) or 134414)
+        b.rank:SetText("")
+    else
+        -- the top rank by bare name (the game casts your best); a lower one by its rank
+        b.cast = (rk == k.ranks[1] or rk.r == 0) and k.name or ("%s(Rank %d)"):format(k.name, rk.r)
+        b:SetAttribute("type", "spell")
+        b:SetAttribute("spell", b.cast)
+        b.spellID = rk.id
+        b.icon:SetTexture(SpellIcon(rk.id) or 134400)
+        b.rank:SetText(rk.r > 0 and #k.ranks > 1 and ("R" .. rk.r) or "")
+    end
+    b:SetAttribute("haskids", nil)
+    b:SetAttribute("nsib", 0)
+    b.x, b.y, b.size = x, y, size * H
+    b:Show()
+end
+
+--- Sets a level's frame over the buttons it holds and the one that opens it (a box round their centres, padded
+-- by half a button), so the mouse can cross the gaps between them.
+local function Cover(g, list)
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for _, b in ipairs(list) do
+        local s = b.size / 2
+        x0, y0 = math.min(x0, b.x - s), math.min(y0, b.y - s)
+        x1, y1 = math.max(x1, b.x + s), math.max(y1, b.y + s)
+    end
+    g:ClearAllPoints()
+    g:SetPoint("BOTTOMLEFT", fanMoon, "CENTER", x0, y0)
+    g:SetPoint("TOPRIGHT", fanMoon, "CENTER", x1, y1)
+    g.box = { x0, y0, x1, y1 }
+end
+ns.FanCover = Cover
+
+local function Opens(b, g)
+    Ref(b, "kids", g)
+    b:SetAttribute("haskids", true)
+end
+
+local function Sibs(b, groups)
+    for j, g in ipairs(groups) do Ref(b, "sib" .. j, g) end
+    b:SetAttribute("nsib", #groups)
+end
+
+--- Builds the fan from what you know (out of combat only): families on an arc over the moon, each family's members
+-- on a wider arc centred over it, each member's lower ranks in a line beyond it.
+-- Returns:
+--   true once built, false in a fight (it waits for the next call).
+function ns.SetupFan()
+    if InCombatLockdown() then return false end
+    fanMoon:SetSize(0.04 * H, 0.04 * H)
+    fanMoon:ClearAllPoints()
+    fanMoon:SetPoint("CENTER", header, "CENTER", 0, -0.43 * H)
+    for _, b in ipairs(fanButtons) do b:Hide() end
+    for _, g in ipairs(fanGroups) do g:Hide() end
+    local fams = ns.FanFamilies(ns.Book())
+    fanMoon:SetShown(#fams > 0)
+    local nb, ng = 0, 0
+    local function Next() nb = nb + 1 return FanButton(nb) end
+    local function Group() ng = ng + 1 return FanGroup(ng) end
+    local n = #fams
+    local heads, kinGroups = {}, {}
+    ns.fanTree = {}
+    for i, kin in ipairs(fams) do
+        local a = n == 1 and 90 or 160 - (i - 1) * 140 / (n - 1)
+        local rad = math.rad(a)
+        local head = Next()
+        Aim(head, kin[1], kin[1].ranks and kin[1].ranks[1], FAN.size1, FAN.r1 * H * math.cos(rad),
+            FAN.r1 * H * math.sin(rad), fan)
+        heads[i] = head
+        -- the family: every member (the head too) at its best rank, on the wider arc
+        local kg = Group()
+        kg:SetFrameLevel((fan:GetFrameLevel() or 0) + 1)
+        kinGroups[i] = kg
+        Opens(head, kg)
+        local span = FAN.step2 / FAN.r2                      -- radians between members
+        local members, rankGroups = {}, {}
+        local node = { head = head, group = kg, members = {} }
+        ns.fanTree[i] = node
+        for j, k in ipairs(kin) do
+            local ma = rad - (j - (#kin + 1) / 2) * span     -- first member on the left
+            local m = Next()
+            Aim(m, k, k.ranks and k.ranks[1], FAN.size2, FAN.r2 * H * math.cos(ma), FAN.r2 * H * math.sin(ma), kg)
+            members[j] = m
+            local mnode = { button = m, ranks = {} }
+            node.members[j] = mnode
+            -- its lower ranks, outward in a line; their level sits inside the family's, so it closes with it
+            if k.ranks and #k.ranks > 1 then
+                local rg = Group()
+                rg:SetParent(kg)
+                rg:SetFrameLevel((kg:GetFrameLevel() or 0) + 1)
+                rankGroups[#rankGroups + 1] = rg
+                Opens(m, rg)
+                local line = { m }
+                for q = 2, #k.ranks do
+                    local rr = FAN.r2 * H + (q - 1) * FAN.step3 * H + (FAN.size2 - FAN.size3) / 2 * H
+                    local rb = Next()
+                    Aim(rb, k, k.ranks[q], FAN.size3, rr * math.cos(ma), rr * math.sin(ma), rg)
+                    line[#line + 1] = rb
+                    mnode.ranks[#mnode.ranks + 1] = rb
+                end
+                Cover(rg, line)
+                mnode.group = rg
+            end
+        end
+        for _, m in ipairs(members) do Sibs(m, rankGroups) end
+        local all = { head }
+        for _, m in ipairs(members) do all[#all + 1] = m end
+        Cover(kg, all)
+    end
+    for _, h in ipairs(heads) do Sibs(h, kinGroups) end
+    fan:SetAttribute("ng", ng)
+    local r = (FAN.r1 + FAN.size1) * H
+    fan:SetSize(2 * r, 2 * r)
+    ns.fanCount = nb
+    return true
+end
+end
+
 -- In a fight nothing may move secure buttons but a secure snippet: the state driver places the ring there.
 -- The state is the form you're in, in a fight ("rest" out of one): each button's place for that form is in its
 -- attributes (fx-<form>, fy-<form>), set by Layout.
@@ -2517,6 +2830,7 @@ function ns.Set(on)
         pcall(ns.KeysToTopRanks)                         -- keys on the top ranks, before the ring is laid out
         Layout()
         SetupTokens()
+        pcall(ns.SetupFan)
         Park(true)
         header:Show()
         art:Show()
@@ -2964,7 +3278,10 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         return
     end
     if e == "LEARNED_SPELL_IN_TAB" then
-        C_Timer.After(0.5, function() if ns.PlaceAuto then pcall(ns.PlaceAuto) end end)
+        C_Timer.After(0.5, function()
+            if ns.PlaceAuto then pcall(ns.PlaceAuto) end
+            pcall(ns.SetupFan)                           -- a new spell or rank joins the moon's fan
+        end)
         return
     end
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -3022,7 +3339,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     elseif e == "UNIT_PORTRAIT_UPDATE" or e == "PLAYER_LEVEL_UP" then
         if e == "PLAYER_LEVEL_UP" or a1 == "player" then C_Timer.After(0, ns.UpdateHead) end
     elseif e == "DISPLAY_SIZE_CHANGED" or e == "UI_SCALE_CHANGED" then
-        if InCombatLockdown() then relayoutDue = true else Layout() SetupTokens() Place(t) end
+        if InCombatLockdown() then relayoutDue = true else Layout() SetupTokens() pcall(ns.SetupFan) Place(t) end
     else
         if e == "UPDATE_BINDINGS" then pcall(ns.ShiftCasters) end   -- a key you bound or freed
         C_Timer.After(0, ns.UpdateButtons)            -- after Blizzard's buttons have taken the new page
