@@ -2,7 +2,7 @@
 ## Title: Wildring
 ## Notes: A druid's interface as a braided branch round you (and a priest's, in silk lace, cotton or satin by spec): the spells you cast most at eye level, buffs as leaves and flowers, debuffs as thorns. /wildring switches back to the default bars.
 ## Author: rainbowpusheenthe3rd
-## Version: 0.1.1
+## Version: 0.2.0
 ## SavedVariablesPerCharacter: WildringChar
 
 Wildring.lua
