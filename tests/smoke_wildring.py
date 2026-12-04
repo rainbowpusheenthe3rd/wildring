@@ -1319,6 +1319,48 @@ def main():
     assert G.WildringFan.attrs["ng"] >= 2
     print("the moon's fan: families over the moon, kin on hover, lower ranks beyond; only what you know; not in a fight")
 
+    # dragging: a fan icon onto the cursor at the rank it shows; the ring keeps that lower rank
+    lua.execute("""
+      spells[5232], spells[6756], spells[20484] = "Mark of the Wild", "Mark of the Wild", "Rebirth"
+      shift = false
+    """)
+    rank2 = ranks[0]
+    assert ns.FanPickup(rank2) and G.cursor == 5232 and ns.fanPick.lower, "a lower rank onto the cursor"
+    target = by_name["Starfire"]
+    ns.Drop(target)
+    assert G.slots[target.delegate.action] == 5232, "the ring keeps the rank you dragged"
+    lua.execute("cursor = nil")
+    assert ns.FanPickup(m1.button) and G.cursor == 6756 and not ns.fanPick.lower
+    lua.execute("cursor = nil")
+    # the lock: Shift still drags
+    ns.ToggleLock()
+    assert ns.FanLocked() and not ns.FanPickup(rank2) and G.cursor is None, "locked: no drag"
+    lua.execute("shift = true")
+    assert ns.FanPickup(rank2) and G.cursor == 5232, "locked: Shift-drag still works"
+    lua.execute("shift = false")
+    # the pocket bar: a drop fills a slot at the rank dragged; a drop on a full slot swaps
+    assert ns.PocketDrop(1) and G.cursor is None
+    p1 = G.WildringPocket1
+    assert p1.attrs["type"] == "spell" and p1.attrs["spell"] == "Mark of the Wild(Rank 2)" and p1.rank.text == "R2"
+    lua.execute("cursor = 467")
+    ns.PocketAlpha()
+    assert G.WildringPocket2.alpha == 0.6, "holding something: the empty slots show"
+    assert ns.PocketDrop(1) and G.cursor == 5232 and p1.attrs["spell"] == "Thorns", "a full slot swaps"
+    lua.execute("cursor = nil")
+    ns.PocketAlpha()
+    assert G.WildringPocket2.alpha == 0 and 0 < p1.alpha < 0.5, "at rest: filled faint, empty gone"
+    p1.scripts.OnEnter(p1)
+    assert p1.alpha == 1, "full under the mouse"
+    p1.scripts.OnLeave(p1)
+    assert not ns.PocketPickup(1), "locked: stays"
+    ns.ToggleLock()
+    assert ns.PocketPickup(1) and G.cursor == 467 and not p1.attrs["type"], "unlocked: drag it off"
+    lua.execute("cursor = 467 combat = true")
+    assert not ns.PocketDrop(2), "no changes in a fight"
+    lua.execute("combat = false cursor = nil")
+    assert G.WildringChar.pocket[1] is None
+    print("fan and pocket: drag icons out (the ring keeps a lower rank), lockable with Shift-drag, the pocket fills, swaps and fades")
+
 
 if __name__ == "__main__":
     main()

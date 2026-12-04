@@ -28,6 +28,8 @@ Early and changing quickly: built to be played with and reshaped.
   combat and in combat (each 10% to 100%, 100% fully vivid; moving one shows that look) and the minimap.
 - **Now and then, a hover away.** A faint moon at the bottom fans out the spells you need only sometimes
   (Moonglade, Rebirth, Travel Form, your buffs and cures); hover one for its kin, and those for their ranks.
+- **A pocket bar** beside it for whatever you drag there, faint until the mouse is on it. Drag icons from the
+  moon to the ring or the pocket; right-click the moon to lock them (Shift-drag still works).
 - **The moon at the top** opens map, quests, bags, character, spellbook and the game menu, and closes after.
   Right-click it for the same settings, among them the minimap switch: on for herbing and mining, it rests
   translucent (its own slider) and comes up full under the mouse.
@@ -39,7 +41,7 @@ Early and changing quickly: built to be played with and reshaped.
 - **One switch back.** `/wildring` swaps between this and the default interface (or bind a key: Key Bindings,
   AddOns, Wildring).
 
-Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
+Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon and pocket icons), `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
 cast them).
 
 <details>
