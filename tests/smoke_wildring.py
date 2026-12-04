@@ -1361,6 +1361,26 @@ def main():
     assert G.WildringChar.pocket[1] is None
     print("fan and pocket: drag icons out (the ring keeps a lower rank), lockable with Shift-drag, the pocket fills, swaps and fades")
 
+    # moveable: drag the moon; its place saves, the fan opens toward the middle, the pocket follows
+    moonf = G.WildringFanMoon
+    moonf.scripts.OnDragStart(moonf)
+    assert moonf.moving
+    moonf.x, moonf.y = 0.3 * 1080, 0.35 * 1080                 # dropped up and to the right
+    moonf.scripts.OnDragStop(moonf)
+    assert [round(v, 3) for v in G.WildringChar.fanPos.values()] == [0.3, 0.35]
+    assert moonf.x == 0.3 * 1080 and moonf.y == 0.35 * 1080
+    heads = [ns.fanTree[i].head for i in range(1, len(ns.fanTree) + 1)]
+    assert all(h.y < 0 for h in heads), "in the top half the fan opens downward"
+    p1 = G.WildringPocket1
+    assert same(p1.points[1][2], moonf) and p1.x < 0, "the pocket hangs off the moon, toward the middle"
+    ns.ToggleLock()
+    moonf.dragging = None
+    moonf.scripts.OnDragStart(moonf)
+    assert not moonf.dragging, "locked: it stays"
+    ns.ToggleLock()
+    assert ns.FanHome() and G.WildringChar.fanPos is None and round(moonf.y / 1080, 2) == -0.43
+    print("the moon moves: dragged, saved, the fan facing the middle, the pocket with it; /wildring moon home")
+
 
 if __name__ == "__main__":
     main()

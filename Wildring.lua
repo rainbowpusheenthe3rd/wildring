@@ -1640,6 +1640,7 @@ fanMoon:HookScript("OnEnter", function(self)
     GameTooltip:SetText("Now and then")
     GameTooltip:AddLine("Hover a spell for its kin, and those for their ranks", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Drag a spell to the ring or the pocket bar beside me", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Drag me to move me (/wildring moon home puts me back)", 0.7, 0.7, 0.7)
     GameTooltip:AddLine(("Right-click: %s"):format(ns.FanLocked() and "unlock (locked: Shift-drag still works)"
         or "lock the icons"), 0.7, 0.7, 0.7)
     GameTooltip:Show()
@@ -1649,6 +1650,42 @@ fanMoon:HookScript("OnLeave", function(self)
     if not fan:IsShown() then self:SetAlpha(ns.FanRest()) end
 end)
 fanMoon:SetScript("OnClick", function(_, button) if button == "RightButton" then ns.ToggleLock() end end)
+
+-- Moveable (3 Dec: "Make it moveable"): drag the moon, unlocked or with Shift, out of combat; the fan and the
+-- pocket bar come with it. Its place is saved as shares of the screen's height from the centre (WildringChar.fanPos).
+local FAN_HOME = { 0, -0.43 }
+--- The moon's place: x, y as shares of the screen's height from its centre.
+function ns.FanPos()
+    local p = char and char.fanPos
+    return (p and p[1]) or FAN_HOME[1], (p and p[2]) or FAN_HOME[2]
+end
+fanMoon:SetMovable(true)
+fanMoon:SetClampedToScreen(true)
+fanMoon:RegisterForDrag("LeftButton")
+fanMoon:SetScript("OnDragStart", function(self)
+    if InCombatLockdown() or (ns.FanLocked() and not IsShiftKeyDown()) then return end
+    self.dragging = true
+    self:StartMoving()
+end)
+fanMoon:SetScript("OnDragStop", function(self)
+    if not self.dragging then return end
+    self:StopMovingOrSizing()
+    self.dragging = nil
+    local cx, cy = self:GetCenter()
+    local px, py = UIParent:GetCenter()
+    if char and cx and px then char.fanPos = { (cx - px) / H, (cy - py) / H } end
+    ns.SetupFan()                                        -- re-anchored, and the fan faces the screen's middle
+    ns.SetupPocket()
+end)
+
+--- Puts the moon back at the bottom centre.
+function ns.FanHome()
+    if InCombatLockdown() or not char then return false end
+    char.fanPos = nil
+    ns.SetupFan()
+    ns.SetupPocket()
+    return true
+end
 
 --- Locks or unlocks the fan's and the pocket's icons, and says which.
 function ns.ToggleLock()
@@ -1834,7 +1871,9 @@ function ns.SetupFan()
     if InCombatLockdown() then return false end
     fanMoon:SetSize(0.04 * H, 0.04 * H)
     fanMoon:ClearAllPoints()
-    fanMoon:SetPoint("CENTER", header, "CENTER", 0, -0.43 * H)
+    local px, py = ns.FanPos()
+    fanMoon:SetPoint("CENTER", header, "CENTER", px * H, py * H)
+    local down = py > 0                                  -- in the top half the fan opens downward
     for _, b in ipairs(fanButtons) do b:Hide() end
     for _, g in ipairs(fanGroups) do g:Hide() end
     local fams = ns.FanFamilies(ns.Book())
@@ -1847,6 +1886,7 @@ function ns.SetupFan()
     ns.fanTree = {}
     for i, kin in ipairs(fams) do
         local a = n == 1 and 90 or 160 - (i - 1) * 140 / (n - 1)
+        if down then a = -a end
         local rad = math.rad(a)
         local head = Next()
         Aim(head, kin[1], kin[1].ranks and kin[1].ranks[1], FAN.size1, FAN.r1 * H * math.cos(rad),
@@ -2011,7 +2051,9 @@ function ns.SetupPocket()
         local p = char.pocket[i]
         b:SetSize(POCKET_SIZE * H, POCKET_SIZE * H)
         b:ClearAllPoints()
-        b:SetPoint("CENTER", header, "CENTER", (0.045 + (i - 1) * POCKET_STEP) * H, -0.43 * H)
+        -- in a row off the moon, toward the screen's middle
+        local dir = ns.FanPos() > 0 and -1 or 1
+        b:SetPoint("CENTER", fanMoon, "CENTER", dir * (0.045 + (i - 1) * POCKET_STEP) * H, 0)
         b:SetAttribute("type", p and (p.kind == "item" and "item" or p.kind) or nil)
         b:SetAttribute("spell", p and p.kind == "spell" and (p.rank and ("%s(Rank %d)"):format(p.name, p.rank) or p.name) or nil)
         b:SetAttribute("item", p and p.kind == "item" and ("item:" .. p.id) or nil)
@@ -4445,6 +4487,8 @@ SlashCmdList.WILDRING = function(msg)
     elseif msg == "keys" then ns.Arrange(not ns.arranging)
     elseif msg == "suggest" then ns.Suggest()
     elseif msg == "lock" then ns.ToggleLock()
+    elseif msg == "moon home" then
+        if not ns.FanHome() then print("|cffa8d39fWildring|r: after this fight") end
     elseif msg == "lang" or msg == "language" then Wildring_ToggleLanguage()
     elseif msg == "debug" then
         for _, k in ipairs({ "rest", "fight" }) do

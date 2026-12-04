@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The moon moves: drag it (unlocked, or with Shift) and the fan and pocket bar come with it. Its place is saved; in the top half of the screen the fan opens downward, and the pocket always runs toward the middle. `/wildring moon home` puts it back.
 - The moon's fan: drag any of its icons to the ring or the new pocket bar (the fan keeps it); a lower rank stays that rank on the ring. Right-click the moon, `/wildring lock` or the options panel locks the icons; Shift-drag still moves them, as on the game's own bars. The moon rests at 20%, set in the panel ("Moon at rest").
 - A pocket bar: eight slots in a row right of the moon for anything you drag there (spells at the rank dragged, items, macros). Filled slots rest at 10% ("Pocket bar at rest" in the panel) and come up full under the mouse; empty ones show only while you're holding something to drop. Dropping on a full slot swaps. Kept per character; changes out of combat, casts in a fight.
 - A moon at the bottom centre holds the spells you want now and then. Hover it and one spell per family fans out above it: for a druid Teleport: Moonglade, Travel Form, Rebirth, Mark of the Wild and the cures; for a priest Resurrection, Fortitude, Inner Fire, Levitate and the dispels. Hover one for its kin (Moonglade's Hearthstone, Travel's Aquatic Form and Dash, Mark's Gift of the Wild and Thorns), and hover one of those for its lower ranks in a line beyond it. Click any of them to cast; the fan closes. It works in a fight, and only shows what you know.
