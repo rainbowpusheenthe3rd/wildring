@@ -41,7 +41,7 @@ Early and changing quickly: built to be played with and reshaped.
 - **One switch back.** `/wildring` swaps between this and the default interface (or bind a key: Key Bindings,
   AddOns, Wildring).
 
-Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon and pocket icons), `/wildring moon home`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
+Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon and pocket icons), `/wildring moon home`, `/wildring cog home`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
 cast them).
 
 <details>

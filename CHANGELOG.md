@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The cog drags too (unlocked, or with Shift; the same lock as the moon), and stays where you put it; `/wildring cog home` puts it back by the minimap. Its open orbit no longer lies over it.
 - The moon can really be dragged now: once hovered, the fan's own area lay over the moon and took the mouse. It now sits under the moon.
 - The moon moves: drag it (unlocked, or with Shift) and the fan and pocket bar come with it. Its place is saved; in the top half of the screen the fan opens downward, and the pocket always runs toward the middle. `/wildring moon home` puts it back.
 - The moon's fan: drag any of its icons to the ring or the new pocket bar (the fan keeps it); a lower rank stays that rank on the ring. Right-click the moon, `/wildring lock` or the options panel locks the icons; Shift-drag still moves them, as on the game's own bars. The moon rests at 20%, set in the panel ("Moon at rest").

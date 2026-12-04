@@ -1386,6 +1386,24 @@ def main():
     assert ns.FanHome() and G.WildringChar.fanPos is None and round(moonf.y / 1080, 2) == -0.43
     print("the moon moves: dragged, saved, the fan facing the middle, the pocket with it; /wildring moon home")
 
+    # the cog drags too; its orbit lies under it
+    cog, orbit = G.WildringMoon, G.WildringTokens
+    assert not same(orbit.parent, cog) and cog.level > orbit.level, "the open orbit doesn't cover the cog"
+    cog.scripts.OnDragStart(cog)
+    assert cog.moving
+    cog.x, cog.y = -0.5 * 1080, 0.2 * 1080
+    cog.scripts.OnDragStop(cog)
+    assert [round(v, 3) for v in G.WildringChar.cogPos.values()] == [-0.5, 0.2]
+    ns.Place(0)
+    assert round(cog.x / 1080, 3) == -0.5 and round(cog.y / 1080, 3) == 0.2, "it stays where you put it"
+    ns.ToggleLock()
+    cog.dragging = None
+    cog.scripts.OnDragStart(cog)
+    assert not cog.dragging, "locked: it stays"
+    ns.ToggleLock()
+    assert ns.CogHome() and G.WildringChar.cogPos is None
+    print("the cog drags, stays where it's put, locks with the moon; /wildring cog home")
+
 
 if __name__ == "__main__":
     main()

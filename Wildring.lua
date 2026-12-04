@@ -1113,8 +1113,14 @@ moon.tex = Tex(moon, "game_menu")
 moon.tex:SetAllPoints()
 moon:RegisterForClicks("AnyUp")
 -- the orbit's area: catches the mouse between tokens, so the orbit stays open while you move across it
-local tokens = CreateFrame("Frame", "WildringTokens", moon, "SecureHandlerEnterLeaveTemplate")
-tokens:SetPoint("CENTER")
+-- a sibling of the cog drawn under it, so the open orbit never covers the cog (3 Dec: as its child it took the
+-- mouse, and the cog couldn't be dragged)
+local tokens = CreateFrame("Frame", "WildringTokens", header, "SecureHandlerEnterLeaveTemplate")
+tokens:SetPoint("CENTER", moon, "CENTER")
+tokens:SetFrameStrata(moon:GetFrameStrata() or "LOW")
+moon:SetFrameLevel((header:GetFrameLevel() or 0) + 20)
+tokens:SetFrameLevel((header:GetFrameLevel() or 0) + 2)
+Ref(tokens, "cog", moon)
 tokens:EnableMouse(true)
 tokens:Hide()
 Ref(moon, "tokens", tokens)
@@ -1146,10 +1152,39 @@ moon:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:SetText("Game menu")
     GameTooltip:AddLine("Right-click: game menu", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Drag to move (/wildring cog home puts it back)", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 moon:HookScript("OnLeave", function() GameTooltip:Hide() ns.CogAlpha() end)
 tokens:HookScript("OnShow", function() ns.CogAlpha() end)
+
+-- Draggable (3 Dec: "make the cog draggable"): unlocked or with Shift (the moon's lock), out of combat. Its place is
+-- saved as shares of the screen's height from the centre (WildringChar.cogPos); `/wildring cog home` puts it back
+-- beside the minimap.
+moon:SetMovable(true)
+moon:SetClampedToScreen(true)
+moon:RegisterForDrag("LeftButton")
+moon:SetScript("OnDragStart", function(self)
+    if InCombatLockdown() or (ns.FanLocked and ns.FanLocked() and not IsShiftKeyDown()) then return end
+    self.dragging = true
+    self:StartMoving()
+end)
+moon:SetScript("OnDragStop", function(self)
+    if not self.dragging then return end
+    self:StopMovingOrSizing()
+    self.dragging = nil
+    local cx, cy = self:GetCenter()
+    local px, py = UIParent:GetCenter()
+    if char and cx and px then char.cogPos = { (cx - px) / H, (cy - py) / H } end
+    ns.Place(t)
+end)
+--- Puts the cog back beside the minimap.
+function ns.CogHome()
+    if InCombatLockdown() or not char then return false end
+    char.cogPos = nil
+    ns.Place(t)
+    return true
+end
 tokens:HookScript("OnHide", function() ns.CogAlpha() end)
 
 -- The bellflower beside the moon: the ring's own settings (opacity, the minimap). A nodding bell hanging off the
@@ -1499,7 +1534,7 @@ for i, tk in ipairs(TOKENS) do
     -- works in a fight)
     SecureHandlerWrapScript(b, "OnClick", tokens, "", [[ owner:Hide() ]])
     SecureHandlerWrapScript(b, "OnLeave", tokens, "", [[
-        if not (owner:IsUnderMouse(true) or owner:GetParent():IsUnderMouse(true)) then owner:Hide() end
+        if not (owner:IsUnderMouse(true) or owner:GetFrameRef("cog"):IsUnderMouse(true)) then owner:Hide() end
     ]])
     tokenButtons[i] = b
 end
@@ -2283,6 +2318,7 @@ local function Place(k)
         end
         moon:ClearAllPoints()
         local hx, hy = ns.HubPos()
+        if char and char.cogPos then hx, hy = char.cogPos[1] * H, char.cogPos[2] * H end   -- where you dragged it
         moon:SetPoint("CENTER", header, "CENTER", hx, hy)
     end
     -- your head sits at the bottom inside the ring, under your buffs (which Blizzard's frame shows at -0.19)
@@ -3360,7 +3396,7 @@ function ns.TogglePanel()
             char.pocketAlpha = v
             ns.PocketAlpha()
         end)
-        panel.lock = Toggle("Lock the moon's and pocket's icons", ns.FanLocked, function() ns.ToggleLock() end)
+        panel.lock = Toggle("Lock the cog, the moon and the pocket", ns.FanLocked, function() ns.ToggleLock() end)
         -- arrange mode: keys and spells, out of combat (28 Nov: "do need to be able to re-arrange keybinds")
         panel.arrange = Toggle("Arrange keys and spells", function() return ns.arranging end, function(v)
             ns.Arrange(v)
@@ -4493,6 +4529,8 @@ SlashCmdList.WILDRING = function(msg)
     elseif msg == "keys" then ns.Arrange(not ns.arranging)
     elseif msg == "suggest" then ns.Suggest()
     elseif msg == "lock" then ns.ToggleLock()
+    elseif msg == "cog home" then
+        if not ns.CogHome() then print("|cffa8d39fWildring|r: after this fight") end
     elseif msg == "moon home" then
         if not ns.FanHome() then print("|cffa8d39fWildring|r: after this fight") end
     elseif msg == "lang" or msg == "language" then Wildring_ToggleLanguage()
