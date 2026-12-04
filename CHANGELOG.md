@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-04)
 
 - The cog drags too (unlocked, or with Shift; the same lock as the moon), and stays where you put it; `/wildring cog home` puts it back by the minimap. Its open orbit no longer lies over it.
 - The moon can really be dragged now: once hovered, the fan's own area lay over the moon and took the mouse. It now sits under the moon.
