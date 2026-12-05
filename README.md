@@ -1,18 +1,30 @@
 # Wildring
 
-![At rest: the branch as two crescents at the screen's edges, the sea clear between them](docs/rest_baradin.jpg)
+### Replaces your action bars with a ring of spell buttons round your character.
 
-![In a fight: the branch closes into one ring round you, health and mana as beads inside it](docs/fight_ring.jpg)
+Wildring hides the default action bars, buff icons, minimap, bag bar and menu buttons, and puts this in their place:
 
-### Your spells on one living ring round your character. The rest of the screen is the world again.
+- **Your spell buttons on a circle round your character.** The ones you cast most are biggest, at eye level. Your
+  keybinds still work.
+- **Out of combat the circle opens** into two arcs at the screen's sides, leaving the middle clear. **In a fight it
+  closes** round you.
+- **Health and mana** are rows of dots inside the circle. **Buffs** are leaves on it, **debuffs** thorns.
+- **Spells you rarely need** (Hearthstone; for druids and priests also resurrection, travel and buffs) open from a
+  small moon at the bottom of the screen. **Bags, map, quests, spellbook and the rest** open from a cog by the minimap.
+- **`/wildring`** switches back to the normal interface at any time.
 
-The default bars, buffs, minimap and menus step aside. What you cast most sits at eye level; everything else waits
-on the ring, the moon or the cog until you reach for it. Grown for druids and priests, with their own buffs and
-looks; any class can wear it, its spells placed by how often you cast them.
+Works for every class. Druids and priests also get their own buffs shown on the ring, and priests their own ring
+designs. Early and changing quickly.
 
-Early and changing quickly: built to be played with and reshaped.
+![Out of combat: the ring opens into two arcs at the screen's sides, the middle of the screen clear](docs/rest_baradin.jpg)
 
-## What you get
+*Out of combat: two arcs at the sides, the middle clear.*
+
+![In a fight: the ring closes round you, health and mana as dots inside it](docs/fight_ring.jpg)
+
+*In a fight: the ring closed round you, health and mana as dots inside it.*
+
+## In more detail
 
 - **The world, not the bars.** The default action bars, buffs, minimap, micro menu and bags step out of the way.
   Every key you've bound still works exactly as before.
@@ -49,6 +61,8 @@ Early and changing quickly: built to be played with and reshaped.
   AddOns, Wildring).
 
 ![The cog's orbit open by the minimap: map, quests, bags, character, spellbook, talents and professions](docs/moon_menu.jpg)
+
+*The cog by the minimap, open: map, quests, bags, character, spellbook, talents, professions.*
 
 **Next, a look for every class.** Concepts for the other classes' rings, not in the addon yet:
 

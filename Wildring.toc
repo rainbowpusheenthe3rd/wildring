@@ -1,6 +1,6 @@
 ## Interface: 16001, 120105
 ## Title: Wildring
-## Notes: Your spells on one living ring round your character, the rest of the screen left to the world: what you cast most at eye level, buffs as leaves, debuffs as thorns. Grown for druids and priests; any class can wear it. /wildring switches back to the default bars.
+## Notes: Replaces your action bars with a ring of spell buttons round your character: biggest where you cast most, open at the screen's sides out of combat, closed round you in a fight. Health and mana as dots, buffs as leaves, debuffs as thorns. /wildring switches back.
 ## Author: rainbowpusheenthe3rd
 ## Version: 0.2.2
 ## SavedVariablesPerCharacter: WildringChar
