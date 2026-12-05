@@ -64,9 +64,9 @@ designs. Early and changing quickly.
 
 *The cog by the minimap, open: map, quests, bags, character, spellbook, talents, professions.*
 
-**Next, a look for every class.** Concepts for the other classes' rings, not in the addon yet:
+**A look for every class.** The priest's three are in the game now; the rest are concepts, not in the addon yet:
 
-![Concepts for the other classes' rings: hunter's braided leather, mage's frost on navy, paladin's gilt, rogue's dark velvet, shaman's beads, warlock's fel green, warrior's red with shields](docs/class_concepts.jpg)
+![Class rings: the priest's Shadow lace, Discipline cotton and Holy satin in the game; concepts for hunter, mage, paladin, rogue, shaman, warlock and warrior](docs/class_concepts.jpg)
 
 Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon and pocket icons), `/wildring moon home`, `/wildring cog home`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
 cast them).

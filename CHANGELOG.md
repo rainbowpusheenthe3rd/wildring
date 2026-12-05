@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 (2026-12-05)
 
-- The addon list's description says what Wildring is for every class, not only druids.
+- The addon list's description says plainly what Wildring does, for every class, not only druids.
+- The priest's test looks (corset, laced, pearl) carry only their own ribbon and share the rest with the look they
+  stand in for: they look the same, from fewer files.
 
 ## 0.2.2 (2026-12-05)
 
