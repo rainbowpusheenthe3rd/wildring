@@ -50,6 +50,10 @@ Early and changing quickly: built to be played with and reshaped.
 
 ![The cog's orbit open by the minimap: map, quests, bags, character, spellbook, talents and professions](docs/moon_menu.jpg)
 
+**Next, a look for every class.** Concepts for the other classes' rings, not in the addon yet:
+
+![Concepts for the other classes' rings: hunter's braided leather, mage's frost on navy, paladin's gilt, rogue's dark velvet, shaman's beads, warlock's fel green, warrior's red with shields](docs/class_concepts.jpg)
+
 Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon and pocket icons), `/wildring moon home`, `/wildring cog home`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
 cast them).
 
@@ -58,7 +62,8 @@ cast them).
 
 The branch, its flowers, leaves, thorns and the tokens are drawn in code by `tools/wildring_art.py` (the oak leaf is
 Shan'do's). The priest's looks start from MOSS-Image renders (Apache-2.0, made locally) of lace, cotton and
-satin, keyed and wrapped into the ring by `tools/priest_art.py`; their sounds are MOSS-SoundEffect takes. The mockups in `docs/` were laid out and rendered in Blender over a Forever screenshot.
+satin, keyed and wrapped into the ring by `tools/priest_art.py`; their sounds are MOSS-SoundEffect takes. The other
+classes' concepts are MOSS-Image renders too. The mockups in `docs/` were laid out and rendered in Blender over a Forever screenshot.
 
 For development, link the game's folder to this repo (a directory junction, run once):
 
