@@ -60,10 +60,20 @@ for _, ab in ipairs({ "a", "b" }) do
         ": ivory satin and pearls", branch = 2.5, ring = 400 / 1024, band = -0.046, like = "holy",
         autumn = SKINS.holy.autumn }
 end
+-- s.files: each file the look replaces, and the folder it comes from. A test look (like) draws only its own ribbon
+-- (branch.tga) and takes the rest from the look it stands in for, so its folder holds one file, not a copy of each.
 for name, s in pairs(SKINS) do
     s.name, s.files = name, {}
-    for _, f in ipairs(PRIEST_FILES) do s.files[f] = true end
-    if s.lining then s.files.lining = true end      -- lining.tga: a plain band under lace (WildringChar.lining)
+    if not s.like then
+        for _, f in ipairs(PRIEST_FILES) do s.files[f] = s.dir end
+        if s.lining then s.files.lining = s.dir end  -- lining.tga: a plain band under lace (WildringChar.lining)
+    end
+end
+for _, s in pairs(SKINS) do
+    if s.like then
+        for f, dir in pairs(SKINS[s.like].files) do s.files[f] = dir end
+        s.files.branch = s.dir
+    end
 end
 ns.SKINS = SKINS
 local skin                    -- the skin in force, or nil for the druid's own art
@@ -72,7 +82,7 @@ local skin                    -- the skin in force, or nil for the druid's own a
 -- Args:
 --   file: the texture's name in art/, without extension.
 local function Art(file)
-    if skin and skin.files[file] then return DIR .. skin.dir .. file end
+    if skin and skin.files[file] then return DIR .. skin.files[file] .. file end
     return DIR .. file
 end
 ns.Art = Art

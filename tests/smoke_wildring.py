@@ -1260,7 +1260,13 @@ def main():
     assert not any(x.shown for x in lining), "Discipline's cotton has no lining"
     G.SlashCmdList.WILDRING("look corset")
     assert ns.skin.name == "corset" and all(x.shown for x in lining) and \
-        lining[0].path.endswith("priest_corset\\lining"), "the corset test look is lined too"
+        lining[0].path.endswith("priest_shadow\\lining"), "the corset test look is lined too, with Shadow's lining"
+    # a test look carries only its own ribbon; the rest is the look it stands in for
+    assert ns.Art("branch").endswith("priest_corset\\branch") and ns.Art("bud_scar").endswith("priest_shadow\\bud_scar"), \
+        "corset: its own branch, Shadow's stitches"
+    G.SlashCmdList.WILDRING("look laceda")
+    assert ns.Art("branch").endswith("priest_laceda\\branch") and \
+        ns.Art("leaf_open_w").endswith("priest_discipline\\leaf_open_w"), "laceda: its own branch, Discipline's roses"
     G.SlashCmdList.WILDRING("look auto")
     assert ns.skin.name == "shadow", "auto again"
     print("lining: under lace at the cloth's opacity; blend, fading in a fight, or off; none under solid cloth")
