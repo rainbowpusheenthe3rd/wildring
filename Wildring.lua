@@ -3092,6 +3092,42 @@ local function Park(on)
 end
 ns.Park = Park
 
+-- The bag slots come back while your bags are open (5 Dec: Luke, "Can't add new bag": they sit on BagsBar, which is
+-- parked). Out of combat only; it goes away again when the last bag closes.
+do
+    local BAG_FRAMES = { "ContainerFrameCombinedBags" }
+    for i = 1, 13 do BAG_FRAMES[#BAG_FRAMES + 1] = "ContainerFrame" .. i end
+    --- Whether any of your bags is open.
+    local function BagsOpen()
+        for _, n in ipairs(BAG_FRAMES) do
+            local f = _G[n]
+            if f and f.IsShown and f:IsShown() then return true end
+        end
+        return false
+    end
+    --- Brings the bag bar back while a bag is open, and parks it again once none is.
+    function ns.BagSlots()
+        local f = _G.BagsBar
+        if not f or not char or char.off or InCombatLockdown() then return end
+        if BagsOpen() then
+            if originals[f] then
+                f:SetParent(originals[f])
+                originals[f] = nil
+            end
+        elseif not originals[f] and f:GetParent() ~= parked then
+            originals[f] = f:GetParent()
+            f:SetParent(parked)
+        end
+    end
+    for _, n in ipairs(BAG_FRAMES) do
+        local f = _G[n]
+        if f and f.HookScript then
+            f:HookScript("OnShow", function() ns.BagSlots() end)
+            f:HookScript("OnHide", function() ns.BagSlots() end)
+        end
+    end
+end
+
 local pending
 --- Switches between the ring and the default interface. Waits for the end of a fight if you're in one.
 function ns.Set(on)
@@ -3596,6 +3632,7 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         SkinSound("close")
     elseif e == "PLAYER_REGEN_ENABLED" then
         if pending ~= nil then local p = pending pending = nil ns.Set(p) return end
+        pcall(ns.BagSlots)                               -- bags opened or closed in the fight
         calmAt = GetTime() + CALM
         C_Timer.After(CALM, function()
             if calmAt and GetTime() >= calmAt and not InCombatLockdown() then

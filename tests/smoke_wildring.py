@@ -142,7 +142,7 @@ end
 for _, n in ipairs({ "MainActionBar", "MultiBarBottomLeft", "BuffFrame", "DebuffFrame", "MinimapCluster", "MicroMenuContainer",
                      "BagsBar", "CharacterMicroButton", "QuestLogMicroButton", "MainMenuMicroButton",
                      "SpellbookMicroButton", "MainMenuBarBackpackButton", "MainStatusTrackingBarContainer", "ObjectiveTrackerFrame",
-                     "TargetFrame", "PlayerFrame" }) do
+                     "TargetFrame", "PlayerFrame", "ContainerFrameCombinedBags" }) do
   local f = CreateFrame("Frame", n) f.parent = UIParent
 end
 -- auras
@@ -1405,6 +1405,28 @@ def main():
     ns.ToggleLock()
     assert ns.CogHome() and G.WildringChar.cogPos is None
     print("the cog drags, stays where it's put, locks with the moon; /wildring cog home")
+
+    # the bag slots: back while a bag is open (to put a new bag in), parked again when the bags close
+    bags, bar = G.ContainerFrameCombinedBags, G.BagsBar
+    parked = G.MainActionBar.parent
+    assert same(bar.parent, parked), "parked with the bars"
+    bags.shown = True
+    bags.scripts.hookOnShow(bags)
+    assert same(bar.parent, G.UIParent), "bags open: the bag slots are back"
+    bags.shown = False
+    bags.scripts.hookOnHide(bags)
+    assert same(bar.parent, parked), "bags closed: parked again"
+    lua.execute("combat = true")
+    bags.shown = True
+    bags.scripts.hookOnShow(bags)
+    assert same(bar.parent, parked), "not in a fight"
+    lua.execute("combat = false")
+    ns.BagSlots()
+    assert same(bar.parent, G.UIParent), "after the fight"
+    bags.shown = False
+    ns.BagSlots()
+    assert same(bar.parent, parked)
+    print("bags: the bag slots come back while a bag is open, out of combat, to put a new bag in")
 
 
 if __name__ == "__main__":

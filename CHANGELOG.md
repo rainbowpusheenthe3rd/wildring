@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 (2026-12-05)
+
+- You can put a new bag in again: while your bags are open (out of combat), the bag slots come back beside them, and go when you close the bags.
+
 ## 0.2.1 (2026-12-05)
 
 - Every look keeps the cog: a priest's looks had swapped it for a white sunburst that all but vanished at rest, so the menu with your bags seemed missing.
