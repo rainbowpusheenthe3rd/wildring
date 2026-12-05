@@ -4,7 +4,11 @@
 
 ![In a fight: the branch closes into one ring round you, health and mana as beads inside it](docs/fight_ring.jpg)
 
-### A druid's interface as a braided branch round you: the middle of the screen stays a window onto the world, and you summon only what you need.
+### Your spells on one living ring round your character. The rest of the screen is the world again.
+
+The default bars, buffs, minimap and menus step aside. What you cast most sits at eye level; everything else waits
+on the ring, the moon or the cog until you reach for it. Grown for druids and priests, with their own buffs and
+looks; any class can wear it, its spells placed by how often you cast them.
 
 Early and changing quickly: built to be played with and reshaped.
 
@@ -16,18 +20,19 @@ Early and changing quickly: built to be played with and reshaped.
   of you, strongest and largest; the next few fainter; the rarely used almost gone until you mouse over the branch.
 - **Two crescents at rest, one ring in a fight.** Out of combat the branch lies at the screen's edges, in flower.
   When a fight starts it closes round you, bare; a few calm seconds after the fight it opens again.
-- **Buffs as leaves, debuffs as thorns.** Mark of the Wild, Thorns and Omen of Clarity are leaves on the branch:
-  open when fresh, curling past half, gold in the last seconds, and a bud scar where one you know is missing.
-  Clearcasting, Nature's Grace and Innervate open as flowers by your spells. Debuffs grow as thorns on the inner
-  edge, shaped by type (a hooked curse, a barbed poison); mouse over one for the details. Other buffs show while you
-  hover.
+- **Buffs as leaves, debuffs as thorns.** A druid's or priest's long buffs are leaves on the branch (a druid's Mark of the Wild,
+  Thorns and Omen of Clarity; a priest's Fortitude, Inner Fire and the rest, as roses): open when fresh, curling past
+  half, gold in the last seconds, and a bud scar where one you know is missing. Procs like Clearcasting open as
+  flowers by your spells. Debuffs grow as thorns on the inner edge, shaped by type (a hooked curse, a barbed
+  poison); mouse over one for the details. Other buffs show while you hover.
 - **Health and power** as two thin lines of beads inside the branch.
 - **Ranks at a glance.** Each button shows its rank; a spell's lower ranks sit as small satellites beside it.
 - **Your HoTs and your target's DoTs, live in a fight**: Blizzard's own buff frame just under you, your target's frame at the top of the ring.
 - **A glowing bellflower** hangs off the branch by the moon and opens the settings: the ring's opacity out of
   combat and in combat (each 10% to 100%, 100% fully vivid; moving one shows that look) and the minimap.
-- **Now and then, a hover away.** A faint moon at the bottom fans out the spells you need only sometimes
-  (Moonglade, Rebirth, Travel Form, your buffs and cures); hover one for its kin, and those for their ranks.
+- **Now and then, a hover away.** A faint moon at the bottom fans out the spells you need only sometimes (a
+  druid's Moonglade, Rebirth and Travel Form; a priest's Resurrection and Levitate; buffs, cures, your Hearthstone);
+  hover one for its kin, and those for their ranks.
 - **A pocket bar** beside it for whatever you drag there, faint until the mouse is on it. Drag icons from the
   moon to the ring or the pocket; right-click the moon to lock them (Shift-drag still works).
 - **The cog by the minimap**, faint until you point at it, opens map, quests, bags, character, spellbook, talents

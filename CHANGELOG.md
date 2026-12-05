@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The addon list's description says what Wildring is for every class, not only druids.
+
 ## 0.2.2 (2026-12-05)
 
 - You can put a new bag in again: while your bags are open (out of combat), the bag slots come back beside them, and go when you close the bags.

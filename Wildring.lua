@@ -1,4 +1,5 @@
--- Wildring: a druid's interface as a braided branch round you, in place of the default action bars.
+-- Wildring: your spells on one living ring round your character, in place of the default action bars (grown for
+-- druids and priests; any class can wear it).
 --
 -- The idea (27 Nov 2026): keep the middle of the screen as a window onto the world and summon only what you need.
 -- At rest the branch lies as two crescents at the screen's edges, in flower; when a fight starts it closes into one
