@@ -1,8 +1,8 @@
 # Wildring
 
-![At rest: the branch as two crescents at the screen's edges, in flower](docs/mock_peace.png)
+![At rest: the branch as two crescents at the screen's edges, the sea clear between them](docs/rest_baradin.jpg)
 
-![In a fight: one wide ring round you, buffs as leaves and flowers, debuffs as thorns](docs/mock_combat.png)
+![In a fight: the branch closes into one ring round you, health and mana as beads inside it](docs/fight_ring.jpg)
 
 ### A druid's interface as a braided branch round you: the middle of the screen stays a window onto the world, and you summon only what you need.
 
@@ -30,8 +30,10 @@ Early and changing quickly: built to be played with and reshaped.
   (Moonglade, Rebirth, Travel Form, your buffs and cures); hover one for its kin, and those for their ranks.
 - **A pocket bar** beside it for whatever you drag there, faint until the mouse is on it. Drag icons from the
   moon to the ring or the pocket; right-click the moon to lock them (Shift-drag still works).
-- **The moon at the top** opens map, quests, bags, character, spellbook and the game menu, and closes after.
-  Right-click it for the same settings, among them the minimap switch: on for herbing and mining, it rests
+- **The cog by the minimap**, faint until you point at it, opens map, quests, bags, character, spellbook, talents
+  and professions in an orbit round it, and closes after; right-click it for the game menu, drag it anywhere. While
+  your bags are open, the bag slots come back so you can put a new bag in.
+- **The minimap when you want it:** a switch in the bellflower's settings, on for herbing and mining; it rests
   translucent (its own slider) and comes up full under the mouse.
 - **The XP bar stays**, faint until the mouse is over it.
 - **A priest wears its spec.** Shadow is black silk lace at the edge of madness, Discipline a thin grey cotton band
@@ -40,6 +42,8 @@ Early and changing quickly: built to be played with and reshaped.
   opens. `/wildring look` chooses, and any class can try one on.
 - **One switch back.** `/wildring` swaps between this and the default interface (or bind a key: Key Bindings,
   AddOns, Wildring).
+
+![The cog's orbit open by the minimap: map, quests, bags, character, spellbook, talents and professions](docs/moon_menu.jpg)
 
 Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon and pocket icons), `/wildring moon home`, `/wildring cog home`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
 cast them).
