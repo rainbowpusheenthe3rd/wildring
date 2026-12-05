@@ -1218,11 +1218,13 @@ def main():
     assert ns.LEAVES[1][1] == "Power Word: Fortitude" and len(ns.LEAVES) == 4, "the priest's long buffs"
     assert ns.FLOWERS["Inner Focus"] and ns.FLOWERS["Clearcasting"] is None, "the priest's short buffs, not the druid's"
     fire(E, "PLAYER_ENTERING_WORLD")
-    assert ns.skin.name == "holy" and "priest_holy" in G.WildringMoon.tex.path, "no points yet: Holy's white"
+    assert ns.skin.name == "holy" and ns.Art("branch").endswith("priest_holy\\branch"), "no points yet: Holy's white"
+    assert G.WildringMoon.tex.path.endswith("art\\game_menu"), "every look keeps the druid's cog (5 Dec)"
     assert len(G.played) == 0, "no sound at login"
     lua.execute("tabs = { 0, 5, 21 }")
     fire(E, "CHARACTER_POINTS_CHANGED")
-    assert ns.skin.name == "shadow" and "priest_shadow" in G.WildringMoon.tex.path, "most points in Shadow"
+    assert ns.skin.name == "shadow" and ns.Art("branch").endswith("priest_shadow\\branch"), "most points in Shadow"
+    assert G.WildringMoon.tex.path.endswith("art\\game_menu"), "the cog stays the cog in Shadow too"
     assert G.played[1].endswith("priest_shadow_close.ogg"), G.played[1]
     lua.execute("tabs = { 31, 5, 0 }")
     fire(E, "CHARACTER_POINTS_CHANGED")

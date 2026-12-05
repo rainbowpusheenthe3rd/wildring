@@ -28,7 +28,9 @@ local SOUND = "Interface\\AddOns\\Wildring\\sound\\"
 -- white; floral lace, grey silhouette, embroidered rose, read in that order). tools/priest_art.py draws them.
 -- A leaf's colours run from fresh (1) to spent (0); a priest's rose ends in crimson thread whatever its spec.
 -- (the rims, glows and beads stay the druid's: they carry state, and read the same in every skin)
-local PRIEST_FILES = { "branch", "sprig_leaf", "moonflower", "leaf_open_w", "leaf_curl_w", "bud_scar", "game_menu" }
+-- (not game_menu: every look keeps the druid's cog, 5 Dec: Luke, on a priest, "Does not show cog with bags": a look's
+-- white sunburst at the cog's resting opacity was lost against the world, and didn't read as the menu)
+local PRIEST_FILES = { "branch", "sprig_leaf", "moonflower", "leaf_open_w", "leaf_curl_w", "bud_scar" }
 local SKINS = {
     -- band: how far inside the buttons' path the cloth runs, in shares of the screen's height (1 Dec, Luke's
     -- screenshot: "move the icons off it"): a button's radius plus the band's half-width plus a small gap
