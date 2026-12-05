@@ -22,9 +22,11 @@ Mockups and the rounds: <WILDRING_MOCKUPS>\utility_redesign_2026-11-29.
   uv run --no-project --with pillow python tools/utility_icons.py
 """
 import math
+import os
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+MOCKUPS = Path(os.environ.get("WILDRING_MOCKUPS", "mockups"))  # the art mockups and raw renders; set WILDRING_MOCKUPS to their folder
 
 ART = Path(__file__).resolve().parents[1] / "art"
 SS = 4                       # supersampling: drawn at 1024, saved at 128

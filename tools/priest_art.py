@@ -20,14 +20,16 @@ import json
 import math
 import random
 import sys
+import os
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+MOCKUPS = Path(os.environ.get("WILDRING_MOCKUPS", "mockups"))  # the art mockups and raw renders; set WILDRING_MOCKUPS to their folder
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art"
-RAW = Path(r"<WILDRING_MOCKUPS>\priest_ring\raw")
+RAW = MOCKUPS / "priest_ring" / "raw"
 N = 1024
 RING = 470           # the branch's radius in branch.tga, as wildring_art.py
 SS = 2               # the ring is drawn at twice the size, then shrunk
@@ -52,12 +54,12 @@ SPECS = {
     # "SEXUALLY FABULOUS" zoomed in, lost in game. Drawn as Shadow (its roses, threads, sounds) with the blacks lifted.
     "corset": {"like": "shadow", "raw": "shadow", "bg": "white", "solid": True, "half": 30, "glow": (120, 60, 200),
                "ring": 430, "tile": True, "lining": (242, 232, 234), "lift": (0.75, 1.8),
-               "strip_path": r"<WILDRING_MOCKUPS>\class_rings\raw\priest_shadow_corset.png"},
+               "strip_path": str(MOCKUPS / "class_rings" / "raw" / "priest_shadow_corset.png")},
 }
 # Blind in-game tests of the shrink (2 Dec, Luke: "base judging on the ingame ver"): two loved class_rings designs,
 # each drawn twice, identical but for the shrink. Which of a/b is the perceptual one is in BLIND (not shown in game).
-BLIND = Path(r"<WILDRING_MOCKUPS>\class_rings\ingame_blind.json")
-_CR = r"<WILDRING_MOCKUPS>\class_rings\raw"
+BLIND = MOCKUPS / "class_rings" / "ingame_blind.json"
+_CR = str(MOCKUPS / "class_rings" / "raw")
 for _ab in "ab":
     SPECS["laced" + _ab] = {"like": "discipline", "raw": "disc", "bg": "white", "solid": True, "half": 26,
                             "glow": (225, 228, 240), "tile": True, "stretch": 0,
@@ -71,7 +73,7 @@ if BLIND.exists():
             SPECS[_name]["shrink"] = "perceptual"
 # "strip": round two's trim (2 Dec, moss_round2.py, in RAW2): five large motifs filling the ribbon, chosen over round
 # one's twenty small ones on Luke's screenshot at true size ("still hard to see somewhat at this magnification")
-RAW2 = Path(r"<WILDRING_MOCKUPS>\priest_ring\raw2")
+RAW2 = MOCKUPS / "priest_ring" / "raw2"
 ENDS = 14            # degrees over which the band fades out at each half's ends (top and bottom)
 EDGE = 508           # nothing may be inked beyond this radius: the game cuts a texture's edge square
 

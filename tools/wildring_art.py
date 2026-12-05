@@ -17,13 +17,15 @@ r"""Draws Wildring's textures as TGA files in art/.
 import math
 import random
 import sys
+import os
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
+MOCKUPS = Path(os.environ.get("WILDRING_MOCKUPS", "mockups"))  # the art mockups and raw renders; set WILDRING_MOCKUPS to their folder
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art"
-MOCK = Path(r"<WILDRING_MOCKUPS>\druid_ring\icons")
+MOCK = MOCKUPS / "druid_ring" / "icons"
 LEAF = Path(r"D:\wow_addons\Shando\drift\leaf_oak.tga")
 N = 1024
 C = N / 2
