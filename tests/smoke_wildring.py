@@ -717,13 +717,12 @@ def main():
     mm.x, mm.y, mm.w, mm.h = -813, 385, 200, 200                         # top left, as in Luke's 29 Nov shot
     lua.execute("Minimap.GetEffectiveScale = function() return 1 end UIParent.GetEffectiveScale = function() return 1 end")
     hx, hy = ns.HubPos()
-    assert abs(hx - (-813 + 0.38 * 1080)) < 1e-6 and abs(hy - (540 - 0.088 * 1080)) < 1e-6, (hx, hy)
+    assert abs(hx - (-813 + 0.38 * 1080)) < 1e-6 and abs(hy - (540 - (ns.orbitR + 0.028) * 1080)) < 1e-6, (hx, hy)
     lua.execute("combat = false")
     # what the game's own menu bar doesn't carry stays off the cog
     ns.SetupTokens()
     byname = {t[1]: G["WildringToken%d" % i] for i, t in ns.TOKENS.items()}
     assert not byname["finder"].shown and not byname["keyring"].shown and byname["map"].shown
-    assert abs(ns.orbitR - 0.06) < 1e-9, "few tokens: the orbit's usual size"
     # on it, they join, and the orbit widens so none touch
     lua.execute("""
       for i, n in ipairs({ "Legacy", "LFD", "Guild", "Collections", "EJ", "Housing", "Store" }) do
@@ -746,7 +745,7 @@ def main():
     pts = [(hx + tk.x, hy + tk.y) for tk in toks]
     sz = 0.034 * 1080
     for i, p in enumerate(pts):
-        assert abs(((p[0] - hx) ** 2 + (p[1] - hy) ** 2) ** 0.5 - ns.orbitR * 1080) < 1e-6, "on the orbit"
+        assert abs(((p[0] - hx) ** 2 + (p[1] - hy) ** 2) ** 0.5 / 1080 - (ns.orbitR if same(toks[i].parent, G.WildringTokensOuter) else 0.06)) < 1e-6, "on its ring"
         assert abs(p[0]) + sz / 2 < 960 and abs(p[1]) + sz / 2 < 540, "on screen"
         for q in pts[i + 1:]:
             assert ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5 > sz, "no token on another"
@@ -771,6 +770,19 @@ def main():
     tk.under = True
     snip(moon.attrs["_onleave"], moon)
     assert tk.shown, "the mouse went onto the orbit: stays open"
+    # hover opens the inner ring only; a click on the cog adds the outer, another takes it away
+    out = G.WildringTokensOuter
+    assert same(out.parent, tk) and out.level < tk.level, "closes with the inner ring, never over it"
+    assert same(byname["guild"].parent, out) and same(byname["finder"].parent, tk)
+    click = lua.eval("function(body, self, button) assert(loadstring('local self, button = ...\\n' .. body))(self, button) end")
+    out.shown = False
+    click(moon.attrs["_onclick"], moon, "LeftButton")
+    assert tk.shown and out.shown
+    click(moon.attrs["_onclick"], moon, "LeftButton")
+    assert tk.shown and not out.shown
+    out.shown, tk.shown = True, False
+    snip(moon.attrs["_onenter"], moon)
+    assert tk.shown and not out.shown, "the next hover starts with the inner ring"
     tk.under = False
     snip(tk.attrs["_onleave"], tk)
     assert not tk.shown, "off the cog and the orbit: closes"

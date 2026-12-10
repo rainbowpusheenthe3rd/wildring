@@ -48,7 +48,8 @@ designs. Early and changing quickly.
 - **A pocket bar** beside it for whatever you drag there, faint until the mouse is on it. Drag icons from the
   moon to the ring or the pocket; right-click the moon to lock them (Shift-drag still works).
 - **The cog by the minimap**, faint until you point at it, opens map, quests, bags, character, spellbook, talents,
-  professions, the group finder, guild, friends and the rest of the game's menu in an orbit round it, and closes after; right-click it for the game menu, drag it anywhere. While
+  professions and the group finder in a ring round it; click it for an outer ring with guild, friends and the rest of
+  the game's menu. Right-click it for the game menu, drag it anywhere. While
   your bags are open, the bag slots come back so you can put a new bag in.
 - **The minimap when you want it:** a switch in the bellflower's settings, on for herbing and mining; it rests
   translucent (its own slider) and comes up full under the mouse.

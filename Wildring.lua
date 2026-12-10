@@ -1137,7 +1137,24 @@ Ref(tokens, "cog", moon)
 tokens:EnableMouse(true)
 tokens:Hide()
 Ref(moon, "tokens", tokens)
-moon:SetAttribute("_onenter", [[ self:GetFrameRef("tokens"):Show() ]])
+-- the outer ring (10 Dec: Luke, "might be better with an inner and out ring when you click it"): pointing at the cog
+-- opens the everyday tokens, a click on it the rest round them. A child of the inner orbit, so it closes with it, but
+-- drawn under it, so it never takes the mouse from the inner tokens.
+local outer = CreateFrame("Frame", "WildringTokensOuter", tokens, "SecureHandlerEnterLeaveTemplate")
+outer:SetPoint("CENTER", moon, "CENTER")
+outer:SetFrameLevel((header:GetFrameLevel() or 0) + 1)
+outer:EnableMouse(true)
+outer:Hide()
+Ref(moon, "outer", outer)
+Ref(outer, "tokens", tokens)
+ns.outerTokens = outer
+moon:SetAttribute("_onenter", [[
+    local f = self:GetFrameRef("tokens")
+    if not f:IsShown() then
+        self:GetFrameRef("outer"):Hide()
+        f:Show()
+    end
+]])
 -- closes unless the mouse is still over the cog or the orbit (moving onto a token leaves the frame under it)
 local CLOSE = [[
     local m = owner or self
@@ -1147,10 +1164,11 @@ local CLOSE = [[
 moon:SetAttribute("_onleave", CLOSE)
 Ref(tokens, "tokens", tokens)
 tokens:SetAttribute("_onleave", CLOSE)
+outer:SetAttribute("_onleave", CLOSE)
 moon:SetAttribute("_onclick", [[
     if button ~= "LeftButton" then return end
-    local f = self:GetFrameRef("tokens")
-    if f:IsShown() then f:Hide() else f:Show() end
+    local f, o = self:GetFrameRef("tokens"), self:GetFrameRef("outer")
+    if f:IsShown() and o:IsShown() then o:Hide() else f:Show() o:Show() end
 ]])
 moon:HookScript("OnClick", function(_, button)
     if button == "RightButton" then Wildring_GameMenu() end
@@ -1164,7 +1182,7 @@ moon:HookScript("OnEnter", function(self)
     ns.CogAlpha()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:SetText("Game menu")
-    GameTooltip:AddLine("Right-click: game menu", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Click: the rest of the menu. Right-click: game menu", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Drag to move (/wildring cog home puts it back)", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
@@ -1502,7 +1520,8 @@ function ns.UpdateHead()
     head.level:SetText(UnitLevel("player") or "")
 end
 
--- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line. The ones with a
+-- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line. Those with the
+-- sixth field set sit on the outer ring. The ones with a
 -- fifth field show only where it says so (10 Dec: Luke, "add any default UI functions not in the cog to the cog e.g.
 -- the finder"): "menu" when the game has put the button on its own menu bar (MicroMenuMixin:AddButton gives it a
 -- layoutIndex; which ones it adds depends on the game's rules), "keyring" when it has a key ring.
@@ -1510,19 +1529,19 @@ local TOKENS = {
     { "map", "Map", nil, "/run ToggleWorldMap()" },
     { "quests", "Quests", nil, "/run Wildring_Quests()" },
     { "bags", "Bags", "MainMenuBarBackpackButton", "/run ToggleAllBags()" },
-    { "keyring", "Key ring", "KeyRingButton", nil, "keyring" },
+    { "keyring", "Key ring", "KeyRingButton", nil, "keyring", true },
     { "character", "Character", "CharacterMicroButton", "/run ToggleCharacter('PaperDollFrame')" },
     { "spellbook", "Spellbook", "SpellbookMicroButton", nil },
     { "talents", "Talents", "TalentMicroButton", "/run if ToggleTalentFrame then ToggleTalentFrame() end" },
     { "professions", "Professions", "ProfessionMicroButton", "/run if ToggleProfessionsBook then ToggleProfessionsBook() end" },
-    { "legacy", "Legacy", "LegacyMicroButton", nil, "menu" },
+    { "legacy", "Legacy", "LegacyMicroButton", nil, "menu", true },
     { "finder", "Group finder", "LFDMicroButton", nil, "menu" },
-    { "guild", "Guild", "GuildMicroButton", nil, "menu" },
-    { "friends", "Friends", nil, "/run ToggleFriendsFrame()" },
-    { "collections", "Collections", "CollectionsMicroButton", nil, "menu" },
-    { "journal", "Adventure guide", "EJMicroButton", nil, "menu" },
-    { "housing", "Housing", "HousingMicroButton", nil, "menu" },
-    { "shop", "Shop", "StoreMicroButton", nil, "menu" },
+    { "guild", "Guild", "GuildMicroButton", nil, "menu", true },
+    { "friends", "Friends", nil, "/run ToggleFriendsFrame()", nil, true },
+    { "collections", "Collections", "CollectionsMicroButton", nil, "menu", true },
+    { "journal", "Adventure guide", "EJMicroButton", nil, "menu", true },
+    { "housing", "Housing", "HousingMicroButton", nil, "menu", true },
+    { "shop", "Shop", "StoreMicroButton", nil, "menu", true },
 }
 ns.TOKENS = TOKENS
 
@@ -1542,7 +1561,8 @@ function Wildring_GameMenu()
 end
 local tokenButtons = {}
 for i, tk in ipairs(TOKENS) do
-    local b = CreateFrame("Button", "WildringToken" .. i, tokens, "SecureActionButtonTemplate")
+    local b = CreateFrame("Button", "WildringToken" .. i, tk[6] and outer or tokens, "SecureActionButtonTemplate")
+    if tk[6] then b:SetFrameLevel((header:GetFrameLevel() or 0) + 3) end
     b:SetSize(0.05 * 1080, 0.05 * 1080)
     b:RegisterForClicks("AnyUp")
     b:SetAttribute("useOnKeyDown", false)
@@ -1601,30 +1621,39 @@ end
 
 --- Points each token at its button or its line (out of combat), and sets them in a row beside the cog.
 local function SetupTokens()
-    local shown = {}
+    -- the inner ring's tokens, then the outer's; each ring wide enough that none of its tokens touch
+    local rings, radius = { {}, {} }, {}
     for i, b in ipairs(tokenButtons) do
         local has = HasToken(TOKENS[i])
         b:SetShown(has)
-        if has then shown[#shown + 1] = i end
+        local ring = rings[TOKENS[i][6] and 2 or 1]
+        if has then ring[#ring + 1] = i end
     end
-    ns.orbitR = math.max(ORBIT_R, ORBIT_STEP * ORBIT_TOKEN / (2 * math.sin(math.pi / #shown)))
-    local r = ns.orbitR * H
-    for n, i in ipairs(shown) do
-        local b, tk = tokenButtons[i], TOKENS[i]
-        local target = tk[3] and _G[tk[3]]
-        if target then
-            b:SetAttribute("type", "click")
-            b:SetAttribute("clickbutton", target)
-        else
-            b:SetAttribute("type", "macro")
-            b:SetAttribute("macrotext", tk[4] or "")
+    for k, ring in ipairs(rings) do
+        local least = k == 1 and ORBIT_R or radius[1] + ORBIT_STEP * ORBIT_TOKEN
+        radius[k] = math.max(least, #ring > 1 and ORBIT_STEP * ORBIT_TOKEN / (2 * math.sin(math.pi / #ring)) or 0)
+    end
+    ns.orbitR = radius[2]                          -- the whole menu's reach, for where the cog sits
+    for k, shown in ipairs(rings) do
+        local r = radius[k] * H
+        for n, i in ipairs(shown) do
+            local b, tk = tokenButtons[i], TOKENS[i]
+            local target = tk[3] and _G[tk[3]]
+            if target then
+                b:SetAttribute("type", "click")
+                b:SetAttribute("clickbutton", target)
+            else
+                b:SetAttribute("type", "macro")
+                b:SetAttribute("macrotext", tk[4] or "")
+            end
+            local a = math.rad(90 - (n - 1) * 360 / #shown)   -- round the cog, the map at the top
+            b:SetSize(ORBIT_TOKEN * H, ORBIT_TOKEN * H)
+            b:ClearAllPoints()
+            b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a))
         end
-        local a = math.rad(90 - (n - 1) * 360 / #shown)   -- round the cog, the map at the top
-        b:SetSize(ORBIT_TOKEN * H, ORBIT_TOKEN * H)
-        b:ClearAllPoints()
-        b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a))
+        local area = k == 1 and tokens or outer
+        area:SetSize(2 * (r + ORBIT_TOKEN * H / 2), 2 * (r + ORBIT_TOKEN * H / 2))
     end
-    tokens:SetSize(2 * (r + ORBIT_TOKEN * H / 2), 2 * (r + ORBIT_TOKEN * H / 2))
     moon:SetSize(0.04 * H, 0.04 * H)
 end
 ns.SetupTokens = SetupTokens

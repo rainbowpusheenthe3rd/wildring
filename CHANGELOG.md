@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The cog carries the rest of the game's menu bar: group finder, guild, friends, Legacy, key ring, shop, and collections, the adventure guide and housing where the game has them. The orbit widens to fit.
+- The cog carries the rest of the game's menu bar: group finder, guild, friends, Legacy, key ring, shop, and collections, the adventure guide and housing where the game has them. Pointing at the cog opens the everyday ones; a click adds an outer ring with the rest.
 
 ## 0.2.3 (2026-12-05)
 
