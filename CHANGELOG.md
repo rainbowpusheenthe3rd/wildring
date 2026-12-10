@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The cog carries the rest of the game's menu bar: group finder, guild, friends, Legacy, key ring, shop, and collections, the adventure guide and housing where the game has them. The orbit widens to fit.
+
 ## 0.2.3 (2026-12-05)
 
 - The addon list's description says plainly what Wildring does, for every class, not only druids.

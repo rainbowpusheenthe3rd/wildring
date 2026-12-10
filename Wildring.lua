@@ -1502,15 +1502,27 @@ function ns.UpdateHead()
     head.level:SetText(UnitLevel("player") or "")
 end
 
--- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line.
+-- Each token clicks Blizzard's own button where there is one (they work while parked), or runs a line. The ones with a
+-- fifth field show only where it says so (10 Dec: Luke, "add any default UI functions not in the cog to the cog e.g.
+-- the finder"): "menu" when the game has put the button on its own menu bar (MicroMenuMixin:AddButton gives it a
+-- layoutIndex; which ones it adds depends on the game's rules), "keyring" when it has a key ring.
 local TOKENS = {
     { "map", "Map", nil, "/run ToggleWorldMap()" },
     { "quests", "Quests", nil, "/run Wildring_Quests()" },
     { "bags", "Bags", "MainMenuBarBackpackButton", "/run ToggleAllBags()" },
+    { "keyring", "Key ring", "KeyRingButton", nil, "keyring" },
     { "character", "Character", "CharacterMicroButton", "/run ToggleCharacter('PaperDollFrame')" },
     { "spellbook", "Spellbook", "SpellbookMicroButton", nil },
     { "talents", "Talents", "TalentMicroButton", "/run if ToggleTalentFrame then ToggleTalentFrame() end" },
     { "professions", "Professions", "ProfessionMicroButton", "/run if ToggleProfessionsBook then ToggleProfessionsBook() end" },
+    { "legacy", "Legacy", "LegacyMicroButton", nil, "menu" },
+    { "finder", "Group finder", "LFDMicroButton", nil, "menu" },
+    { "guild", "Guild", "GuildMicroButton", nil, "menu" },
+    { "friends", "Friends", nil, "/run ToggleFriendsFrame()" },
+    { "collections", "Collections", "CollectionsMicroButton", nil, "menu" },
+    { "journal", "Adventure guide", "EJMicroButton", nil, "menu" },
+    { "housing", "Housing", "HousingMicroButton", nil, "menu" },
+    { "shop", "Shop", "StoreMicroButton", nil, "menu" },
 }
 ns.TOKENS = TOKENS
 
@@ -1553,6 +1565,18 @@ for i, tk in ipairs(TOKENS) do
 end
 
 local ORBIT_R, ORBIT_TOKEN = 0.06, 0.034       -- the tokens' orbit round the cog and their size, shares of the height
+local ORBIT_STEP = 1.2                         -- the least gap between tokens' centres, in token sizes: more tokens, wider orbit
+
+--- Whether this game has what a token opens.
+local function HasToken(tk)
+    if not tk[5] then return true end
+    local f = _G[tk[3]]
+    if not f then return false end
+    if tk[5] == "keyring" then
+        return (C_ActionBar and C_ActionBar.ShouldShowKeyring and C_ActionBar.ShouldShowKeyring()) and true or false
+    end
+    return f.layoutIndex ~= nil
+end
 
 --- Where the cog sits: in the open sky beside the minimap, on the side facing the screen's centre, low enough that
 -- its whole orbit stays on screen and clear of the minimap's top bar. Placed on Luke's 29 Nov 15:09 screen so the
@@ -1571,15 +1595,22 @@ function ns.HubPos()
     if not mx then mx, my = 0.14 * H, UIParent:GetHeight() - 0.14 * H end
     local dir = mx < UIParent:GetWidth() / 2 and 1 or -1
     local x = mx + dir * 0.38 * H
-    local y = UIParent:GetHeight() - 0.088 * H
+    local y = UIParent:GetHeight() - ((ns.orbitR or ORBIT_R) + 0.028) * H
     return x - UIParent:GetWidth() / 2, y - UIParent:GetHeight() / 2
 end
 
 --- Points each token at its button or its line (out of combat), and sets them in a row beside the cog.
 local function SetupTokens()
-    local r = ORBIT_R * H
+    local shown = {}
     for i, b in ipairs(tokenButtons) do
-        local tk = TOKENS[i]
+        local has = HasToken(TOKENS[i])
+        b:SetShown(has)
+        if has then shown[#shown + 1] = i end
+    end
+    ns.orbitR = math.max(ORBIT_R, ORBIT_STEP * ORBIT_TOKEN / (2 * math.sin(math.pi / #shown)))
+    local r = ns.orbitR * H
+    for n, i in ipairs(shown) do
+        local b, tk = tokenButtons[i], TOKENS[i]
         local target = tk[3] and _G[tk[3]]
         if target then
             b:SetAttribute("type", "click")
@@ -1588,7 +1619,7 @@ local function SetupTokens()
             b:SetAttribute("type", "macro")
             b:SetAttribute("macrotext", tk[4] or "")
         end
-        local a = math.rad(90 - (i - 1) * 360 / #tokenButtons)   -- round the cog, the map at the top
+        local a = math.rad(90 - (n - 1) * 360 / #shown)   -- round the cog, the map at the top
         b:SetSize(ORBIT_TOKEN * H, ORBIT_TOKEN * H)
         b:ClearAllPoints()
         b:SetPoint("CENTER", moon, "CENTER", r * math.cos(a), r * math.sin(a))

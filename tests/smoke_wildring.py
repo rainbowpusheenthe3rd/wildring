@@ -719,12 +719,34 @@ def main():
     hx, hy = ns.HubPos()
     assert abs(hx - (-813 + 0.38 * 1080)) < 1e-6 and abs(hy - (540 - 0.088 * 1080)) < 1e-6, (hx, hy)
     lua.execute("combat = false")
+    # what the game's own menu bar doesn't carry stays off the cog
     ns.SetupTokens()
-    toks = [G["WildringToken%d" % i] for i in range(1, len(ns.TOKENS) + 1)]
+    byname = {t[1]: G["WildringToken%d" % i] for i, t in ns.TOKENS.items()}
+    assert not byname["finder"].shown and not byname["keyring"].shown and byname["map"].shown
+    assert abs(ns.orbitR - 0.06) < 1e-9, "few tokens: the orbit's usual size"
+    # on it, they join, and the orbit widens so none touch
+    lua.execute("""
+      for i, n in ipairs({ "Legacy", "LFD", "Guild", "Collections", "EJ", "Housing", "Store" }) do
+        local f = CreateFrame("Frame", n .. "MicroButton") f.layoutIndex = i
+      end
+      HousingMicroButton.layoutIndex = nil              -- off by the game's rules
+      CreateFrame("Frame", "KeyRingButton")
+      C_ActionBar = C_ActionBar or {}
+      C_ActionBar.ShouldShowKeyring = function() return true end
+    """)
+    ns.SetupTokens()
+    hx, hy = ns.HubPos()
+    assert byname["keyring"].shown and byname["finder"].shown and not byname["housing"].shown
+    assert byname["finder"].attrs["type"] == "click"
+    assert byname["finder"].attrs["clickbutton"].name == "LFDMicroButton", "the finder clicks the game's own button"
+    for t in ns.TOKENS.values():
+        assert (Path(__file__).resolve().parents[1] / "art" / f"{t[1]}.tga").exists(), t[1]
+    toks = [b for b in byname.values() if b.shown]
+    assert len(toks) == 15, len(toks)
     pts = [(hx + tk.x, hy + tk.y) for tk in toks]
     sz = 0.034 * 1080
     for i, p in enumerate(pts):
-        assert abs(((p[0] - hx) ** 2 + (p[1] - hy) ** 2) ** 0.5 - 0.06 * 1080) < 1e-6, "on the orbit"
+        assert abs(((p[0] - hx) ** 2 + (p[1] - hy) ** 2) ** 0.5 - ns.orbitR * 1080) < 1e-6, "on the orbit"
         assert abs(p[0]) + sz / 2 < 960 and abs(p[1]) + sz / 2 < 540, "on screen"
         for q in pts[i + 1:]:
             assert ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5 > sz, "no token on another"
