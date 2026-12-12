@@ -1494,6 +1494,20 @@ def main():
     assert same(bar.parent, parked)
     print("bags: the bag slots come back while a bag is open, out of combat, to put a new bag in")
 
+    # Blizzard's first action bar: out beside the ring (with Homeland's dressing), the other bars stay parked
+    G.SlashCmdList.WILDRING("bar")
+    assert G.WildringChar.blizzBar and same(G.MainActionBar.parent, G.UIParent), "bar 1 is out"
+    assert same(G.MultiBarBottomLeft.parent, parked) and same(G.PlayerFrame.parent, parked), "the rest stay parked"
+    ns.Set(False)
+    ns.Set(True)
+    assert same(G.MainActionBar.parent, G.UIParent), "stays out after off and on"
+    lua.execute("combat = true")
+    assert ns.SetBlizzBar(False) is False and G.WildringChar.blizzBar, "not in a fight"
+    lua.execute("combat = false")
+    G.SlashCmdList.WILDRING("bar")
+    assert G.WildringChar.blizzBar is None and same(G.MainActionBar.parent, parked), "parked again"
+    print("/wildring bar: Blizzard's first action bar comes out beside the ring, and goes back")
+
 
 if __name__ == "__main__":
     main()

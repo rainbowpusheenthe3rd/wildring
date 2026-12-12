@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Blizzard's first action bar can come back beside the ring (a switch in the bellflower's settings, or `/wildring bar`), with any bar dressing such as Homeland's.
+
 - The orc mage: Arcane Intellect, your armour and Dampen or Amplify Magic as leaves on the ring; Clearcasting, Presence of Mind, Arcane Power, Missile Barrage, Combustion, Hot Streak, Fingers of Frost and Ice Block as flowers. A look for each talent tree: Fire in blackened iron and ember-stitched leather, Frost in frost-rimed wolf hide and bone, Arcane in carved bone with violet runes.
 
 - The cog carries the rest of the game's menu bar: group finder, guild, friends, Legacy, key ring, shop, and collections, the adventure guide and housing where the game has them. Pointing at the cog opens the everyday ones; a click adds an outer ring with the rest.

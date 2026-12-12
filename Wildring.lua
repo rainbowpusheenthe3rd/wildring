@@ -3192,11 +3192,14 @@ end
 
 ------------------------------------------------------------------------------------------------ on / off
 local originals = {}
+-- Blizzard's first action bar, which can stay out beside the ring (12 Dec: Luke, "the option to bring back the blizz
+-- ui; in our case it'll have Homeland and the first action bar": Homeland dresses that bar, so it comes back with it)
+local BAR1 = { MainActionBar = true, MainMenuBar = true }
 local function Park(on)
     for _, name in ipairs(PARK) do
         local f = _G[name]
         if f and f.SetParent then
-            if on then
+            if on and not (char and char.blizzBar and BAR1[name]) then
                 if not originals[f] then originals[f] = f:GetParent() end
                 f:SetParent(parked)
             elseif originals[f] then
@@ -3207,6 +3210,19 @@ local function Park(on)
     end
 end
 ns.Park = Park
+
+--- Keeps Blizzard's first action bar out beside the ring, or parks it again. Out of combat only.
+---@param v boolean true to keep the bar out
+---@return boolean false if a fight stopped it
+function ns.SetBlizzBar(v)
+    if InCombatLockdown() then
+        print("|cffa8d39fWildring|r: after this fight")
+        return false
+    end
+    char.blizzBar = v and true or nil
+    if not char.off and not ns.editing then Park(true) end
+    return true
+end
 
 -- The bag slots come back while your bags are open (5 Dec: Luke, "Can't add new bag": they sit on BagsBar, which is
 -- parked). Out of combat only; it goes away again when the last bag closes.
@@ -3494,6 +3510,9 @@ function ns.TogglePanel()
             if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
             char.minimap = v
             ns.Minimap()
+        end)
+        panel.blizzBar = Toggle("Blizzard's first action bar", function() return char.blizzBar end, function(v)
+            ns.SetBlizzBar(v)
         end)
         panel.mapSlider = Slider("Minimap at rest", 0.2, 1, function() return char.mapAlpha or 0.6 end,
             function(v) char.mapAlpha = v end)
@@ -4722,6 +4741,10 @@ SlashCmdList.WILDRING = function(msg)
             local r = rows[i].r
             print(("  %dx %s-%s%s: %s"):format(r.n, r.first, r.last, r.fight and " (fight)" or "", rows[i].k))
         end
+    elseif msg == "bar" then
+        if ns.SetBlizzBar(not char.blizzBar) then
+            print("|cffa8d39fWildring|r: Blizzard's first action bar " .. (char.blizzBar and "out" or "tucked away"))
+        end
     elseif msg == "minimap" then
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.minimap = not char.minimap
@@ -4757,7 +4780,7 @@ SlashCmdList.WILDRING = function(msg)
         end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | minimap | relayout | look | sound")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | minimap | relayout | look | sound")
     end
 end
 
