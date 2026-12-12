@@ -1569,7 +1569,7 @@ local TOKENS = {
     { "talents", "Talents", "TalentMicroButton", "/run if ToggleTalentFrame then ToggleTalentFrame() end" },
     { "professions", "Professions", "ProfessionMicroButton", "/run if ToggleProfessionsBook then ToggleProfessionsBook() end" },
     -- Blizzard's first action bar out beside the ring, or away again (12 Dec: "not obvious where to click")
-    { "actionbar", "Blizzard's action bar", nil, "/wildring bar" },
+    { "actionbar", "Blizzard's action bars: none, the first, the first two", nil, "/wildring bars" },
     { "legacy", "Legacy", "LegacyMicroButton", nil, "menu", true },
     { "finder", "Group finder", "LFDMicroButton", nil, "menu" },
     { "guild", "Guild", "GuildMicroButton", nil, "menu", true },
@@ -3196,12 +3196,16 @@ end
 local originals = {}
 -- Blizzard's first action bar, which can stay out beside the ring (12 Dec: Luke, "the option to bring back the blizz
 -- ui; in our case it'll have Homeland and the first action bar": Homeland dresses that bar, so it comes back with it)
-local BAR1 = { MainActionBar = true, MainMenuBar = true }
+-- (one table, not two locals: the file is at Lua's 200-locals limit)
+local BLIZZ_BARS = { [1] = { MainActionBar = true, MainMenuBar = true },
+-- and the second (Edit Mode's Action Bar 2, the bottom-left bar), by its own switch (12 Dec: "an option for the
+-- second action bar")
+                     [2] = { MultiBarBottomLeft = true } }
 local function Park(on)
     for _, name in ipairs(PARK) do
         local f = _G[name]
         if f and f.SetParent then
-            if on and not (char and char.blizzBar and BAR1[name]) then
+            if on and not (char and ((char.blizzBar and BLIZZ_BARS[1][name]) or (char.blizzBar2 and BLIZZ_BARS[2][name]))) then
                 if not originals[f] then originals[f] = f:GetParent() end
                 f:SetParent(parked)
             elseif originals[f] then
@@ -3213,17 +3217,30 @@ local function Park(on)
 end
 ns.Park = Park
 
---- Keeps Blizzard's first action bar out beside the ring, or parks it again. Out of combat only.
+--- Keeps one of Blizzard's first two action bars out beside the ring, or parks it again. Out of combat only.
 ---@param v boolean true to keep the bar out
+---@param which number|nil 2 for the second bar; anything else is the first
 ---@return boolean false if a fight stopped it
-function ns.SetBlizzBar(v)
+function ns.SetBlizzBar(v, which)
     if InCombatLockdown() then
         print("|cffa8d39fWildring|r: after this fight")
         return false
     end
-    char.blizzBar = v and true or nil
+    char[which == 2 and "blizzBar2" or "blizzBar"] = v and true or nil
     if not char.off and not ns.editing then Park(true) end
     return true
+end
+
+--- The cog's action-bar token: steps none, the first bar, the first two, and back to none.
+---@return boolean false if a fight stopped it
+function ns.CycleBlizzBars()
+    local one, two = char.blizzBar, char.blizzBar2
+    if one and two then
+        return ns.SetBlizzBar(false, 1) and ns.SetBlizzBar(false, 2)
+    elseif one then
+        return ns.SetBlizzBar(true, 2)
+    end
+    return ns.SetBlizzBar(true, 1) and ns.SetBlizzBar(false, 2)
 end
 
 -- The bag slots come back while your bags are open (5 Dec: Luke, "Can't add new bag": they sit on BagsBar, which is
@@ -3515,6 +3532,9 @@ function ns.TogglePanel()
         end)
         panel.blizzBar = Toggle("Blizzard's first action bar", function() return char.blizzBar end, function(v)
             ns.SetBlizzBar(v)
+        end)
+        panel.blizzBar2 = Toggle("Blizzard's second action bar", function() return char.blizzBar2 end, function(v)
+            ns.SetBlizzBar(v, 2)
         end)
         panel.mapSlider = Slider("Minimap at rest", 0.2, 1, function() return char.mapAlpha or 0.6 end,
             function(v) char.mapAlpha = v end)
@@ -4743,9 +4763,17 @@ SlashCmdList.WILDRING = function(msg)
             local r = rows[i].r
             print(("  %dx %s-%s%s: %s"):format(r.n, r.first, r.last, r.fight and " (fight)" or "", rows[i].k))
         end
-    elseif msg == "bar" then
-        if ns.SetBlizzBar(not char.blizzBar) then
-            print("|cffa8d39fWildring|r: Blizzard's first action bar " .. (char.blizzBar and "out" or "tucked away"))
+    elseif msg == "bar" or msg == "bar2" then
+        local which = msg == "bar2" and 2 or 1
+        local key = which == 2 and "blizzBar2" or "blizzBar"
+        if ns.SetBlizzBar(not char[key], which) then
+            print(("|cffa8d39fWildring|r: Blizzard's %s action bar %s"):format(which == 2 and "second" or "first",
+                char[key] and "out" or "tucked away"))
+        end
+    elseif msg == "bars" then
+        if ns.CycleBlizzBars() then
+            print("|cffa8d39fWildring|r: Blizzard's action bars out: " .. (char.blizzBar2 and "first and second"
+                or char.blizzBar and "first" or "none"))
         end
     elseif msg == "minimap" then
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
@@ -4782,7 +4810,7 @@ SlashCmdList.WILDRING = function(msg)
         end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | minimap | relayout | look | sound")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | bar2 | bars | minimap | relayout | look | sound")
     end
 end
 

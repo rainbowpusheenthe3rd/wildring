@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Blizzard's first action bar can come back beside the ring (a token on the cog, a switch in the bellflower's settings, or `/wildring bar`), with any bar dressing such as Homeland's.
+- Blizzard's first and second action bars can come back beside the ring: the cog's action-bar token steps none, the first, the first two; or a switch for each in the bellflower's settings, or `/wildring bar` and `/wildring bar2`. Any bar dressing such as Homeland's comes with them.
 
 - The orc mage: Arcane Intellect, your armour and Dampen or Amplify Magic as leaves on the ring; Clearcasting, Presence of Mind, Arcane Power, Missile Barrage, Combustion, Hot Streak, Fingers of Frost and Ice Block as flowers. A look for each talent tree: Fire in blackened iron and ember-stitched leather, Frost in frost-rimed wolf hide and bone, Arcane in carved bone with violet runes.
 

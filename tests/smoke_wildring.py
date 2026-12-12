@@ -1508,6 +1508,22 @@ def main():
     assert G.WildringChar.blizzBar is None and same(G.MainActionBar.parent, parked), "parked again"
     print("/wildring bar: Blizzard's first action bar comes out beside the ring, and goes back")
 
+    # the second bar by its own switch; the cog's token steps none, the first, the first two, none
+    G.SlashCmdList.WILDRING("bar2")
+    assert G.WildringChar.blizzBar2 and same(G.MultiBarBottomLeft.parent, G.UIParent), "bar 2 is out"
+    assert same(G.MainActionBar.parent, parked) and same(G.PlayerFrame.parent, parked), "only bar 2"
+    G.SlashCmdList.WILDRING("bar2")
+    assert same(G.MultiBarBottomLeft.parent, parked)
+    seen = []
+    for _ in range(4):
+        G.SlashCmdList.WILDRING("bars")
+        seen.append((same(G.MainActionBar.parent, G.UIParent), same(G.MultiBarBottomLeft.parent, G.UIParent)))
+    assert seen == [(True, False), (True, True), (False, False), (True, False)], seen
+    G.SlashCmdList.WILDRING("bars")
+    G.SlashCmdList.WILDRING("bars")
+    assert not G.WildringChar.blizzBar and not G.WildringChar.blizzBar2
+    print("/wildring bar2 and the cog's bars token: the second bar too, stepping none, first, first two")
+
 
 if __name__ == "__main__":
     main()

@@ -53,8 +53,8 @@ designs. Early and changing quickly.
   your bags are open, the bag slots come back so you can put a new bag in.
 - **The minimap when you want it:** a switch in the bellflower's settings, on for herbing and mining; it rests
   translucent (its own slider) and comes up full under the mouse.
-- **Blizzard's first action bar when you want it:** a switch in the bellflower's settings (or `/wildring bar`)
-  brings it back beside the ring, dressed by Homeland if you have it.
+- **Blizzard's first two action bars when you want them:** the cog's action-bar token, a switch for each in the bellflower's settings, or `/wildring bar` and `/wildring bar2`;
+  they come back beside the ring, dressed by Homeland if you have it.
 - **The XP bar stays**, faint until the mouse is over it.
 - **A priest wears its spec.** Shadow is black silk lace at the edge of madness, Discipline a thin grey cotton band
   with a shield line, Holy white satin and embroidered roses with ordered rays of light. Shadowform always wears the
