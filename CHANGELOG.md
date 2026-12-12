@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A click on the moon closes its fan, and another click opens it again (it still opens on hover). Right-click still locks the icons.
 - Blizzard's bars, when you bring them out, sit centred at the bottom under your character, bar 2 above bar 1, instead of where Edit Mode left them over the chat.
 - Bars 1 and 2 are yours: once per character, the ring's spells and keys move to bars 3 and 4 (each key with its spell, a taken slot never overwritten), and the ring stops reading bars 1 and 2. Fill them with what you like and show them with `/wildring bar` and `bar2`. A druid, warrior or rogue keeps bar 1 on the ring, because the game turns it over with the form or stance. If there's no empty slot to move a spell to, nothing moves and chat says so.
 

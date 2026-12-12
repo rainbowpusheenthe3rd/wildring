@@ -784,6 +784,16 @@ def main():
     out.shown, tk.shown = True, False
     snip(moon.attrs["_onenter"], moon)
     assert tk.shown and not out.shown, "the next hover starts with the inner ring"
+    # the fan's moon: a left-click shuts the open fan, another opens it
+    fm, fn = G.WildringFanMoon, G.WildringFan
+    fn.shown = True
+    click(fm.attrs["_onclick"], fm, "LeftButton")
+    assert not fn.shown, "a click on the moon shuts its fan"
+    click(fm.attrs["_onclick"], fm, "LeftButton")
+    assert fn.shown, "another click opens it again"
+    click(fm.attrs["_onclick"], fm, "RightButton")
+    assert fn.shown, "a right-click doesn't touch the fan"
+    fn.shown = False
     tk.under = False
     snip(tk.attrs["_onleave"], tk)
     assert not tk.shown, "off the cog and the orbit: closes"

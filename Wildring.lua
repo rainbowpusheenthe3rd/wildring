@@ -1807,12 +1807,12 @@ function ns.PocketRest() return char and char.pocketAlpha or POCKET_REST end
 --- Locked: the fan's and the pocket's icons stay put unless you hold Shift (as the game's own bars).
 function ns.FanLocked() return char and char.fanLocked == true end
 
-local fanMoon = CreateFrame("Button", "WildringFanMoon", header, "SecureHandlerEnterLeaveTemplate")
+local fanMoon = CreateFrame("Button", "WildringFanMoon", header, "SecureHandlerClickTemplate, SecureHandlerEnterLeaveTemplate")
 fanMoon:SetFrameStrata("MEDIUM")
 fanMoon.tex = Tex(fanMoon, "moon")
 fanMoon.tex:SetAllPoints()
 fanMoon:SetAlpha(FAN_REST)
-fanMoon:RegisterForClicks("RightButtonUp")
+fanMoon:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 -- the families' disc round the moon: catches the mouse between them while the fan is open
 -- A sibling of the moon, drawn under it (3 Dec: as the moon's child its disc lay over the moon and took the mouse,
 -- so the moon couldn't be dragged)
@@ -1861,6 +1861,7 @@ fanMoon:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Now and then")
     GameTooltip:AddLine("Hover a spell for its kin, and those for their ranks", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Click: close the fan (click again to open it)", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Drag a spell to the ring or the pocket bar beside me", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Drag me to move me (/wildring moon home puts me back)", 0.7, 0.7, 0.7)
     GameTooltip:AddLine(("Right-click: %s"):format(ns.FanLocked() and "unlock (locked: Shift-drag still works)"
@@ -1871,7 +1872,22 @@ fanMoon:HookScript("OnLeave", function(self)
     GameTooltip:Hide()
     ns.FanAlpha()
 end)
-fanMoon:SetScript("OnClick", function(_, button) if button == "RightButton" then ns.ToggleLock() end end)
+-- a left-click shuts the open fan, and another opens it again (12 Dec: Luke, "moon should shut down on repeat
+-- clicks"); secure, so it works in a fight. Right-click locks, as before (hooked: the template owns OnClick).
+fanMoon:SetAttribute("_onclick", [[
+    if button ~= "LeftButton" then return end
+    local f = self:GetFrameRef("fan")
+    if f:IsShown() then
+        for j = 1, f:GetAttribute("ng") or 0 do
+            local g = f:GetFrameRef("g" .. j)
+            if g then g:Hide() end
+        end
+        f:Hide()
+    else
+        f:Show()
+    end
+]])
+fanMoon:HookScript("OnClick", function(_, button) if button == "RightButton" then ns.ToggleLock() end end)
 
 -- Moveable (3 Dec: "Make it moveable"): drag the moon, unlocked or with Shift, out of combat; the fan and the
 -- pocket bar come with it. Its place is saved as shares of the screen's height from the centre (WildringChar.fanPos).
