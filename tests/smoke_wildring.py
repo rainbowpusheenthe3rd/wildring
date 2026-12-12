@@ -1507,6 +1507,8 @@ def main():
     G.SlashCmdList.WILDRING("bar")
     assert G.WildringChar.blizzBar and same(G.MainActionBar.parent, G.UIParent), "bar 1 is out"
     assert same(G.MultiBarBottomLeft.parent, parked) and same(G.PlayerFrame.parent, parked), "the rest stay parked"
+    pt = G.MainActionBar.points[len(G.MainActionBar.points)]
+    assert pt[1] == "BOTTOM" and pt[3] == "BOTTOM" and pt[4] == 0, "bar 1 centred at the bottom, not where Edit Mode left it"
     ns.Set(False)
     ns.Set(True)
     assert same(G.MainActionBar.parent, G.UIParent), "stays out after off and on"

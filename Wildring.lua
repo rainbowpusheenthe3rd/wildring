@@ -3293,8 +3293,27 @@ local function Park(on)
             end
         end
     end
+    if on and ns.PlaceBlizzBars then ns.PlaceBlizzBars() end
 end
 ns.Park = Park
+
+--- Centres the Blizzard bars that are out at the bottom of the screen, under your character: bar 1 at the
+--- bottom, bar 2 just above it (12 Dec: Luke, "Fix the positions": they came back at Edit Mode's spot, to the
+--- left over the chat). Out of combat only: they're secure frames.
+function ns.PlaceBlizzBars()
+    if InCombatLockdown() or not char then return end
+    local one = char.blizzBar and (_G.MainActionBar or _G.MainMenuBar)
+    local two = char.blizzBar2 and _G.MultiBarBottomLeft
+    if one then
+        one:ClearAllPoints()
+        one:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 6)
+    end
+    if two then
+        two:ClearAllPoints()
+        if one then two:SetPoint("BOTTOM", one, "TOP", 0, 4)
+        else two:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 6) end
+    end
+end
 
 --- Keeps one of Blizzard's first two action bars out beside the ring, or parks it again. Out of combat only.
 ---@param v boolean true to keep the bar out
