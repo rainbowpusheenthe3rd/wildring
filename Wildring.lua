@@ -92,7 +92,7 @@ local MAGE_LOOKS = {
                           { 0.00, { 0.22, 0.16, 0.28 } } } },
 }
 for name, l in pairs(MAGE_LOOKS) do
-    SKINS[name] = { name = name, dir = "mage_" .. name .. "\\", label = l.label, branch = 2.5, band = -0.05,
+    SKINS[name] = { name = name, dir = "mage_" .. name .. "\\", label = l.label, branch = 2.5, ring = 430 / 1024, band = -0.05,
                     autumn = l.autumn, mage = true, files = {} }
     for _, f in ipairs(PRIEST_FILES) do SKINS[name].files[f] = SKINS[name].dir end
 end

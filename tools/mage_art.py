@@ -26,11 +26,11 @@ import priest_art as pa  # noqa: E402
 
 RAW = pa.MOCKUPS / "mage_ring" / "raw"
 MAGE = {
-    "fire": {"raw": "fire", "bg": "white", "solid": True, "half": 28, "glow": (255, 120, 30), "tile": True,
+    "fire": {"raw": "fire", "bg": "white", "solid": True, "ring": 430, "half": 28, "glow": (255, 120, 30), "tile": True,
              "stretch": 0},
-    "frost": {"raw": "frost", "bg": "black", "solid": True, "half": 28, "glow": (170, 215, 255), "tile": True,
+    "frost": {"raw": "frost", "bg": "black", "solid": True, "ring": 430, "half": 28, "glow": (170, 215, 255), "tile": True,
               "stretch": 0},
-    "arcane": {"raw": "arcane", "bg": "white", "solid": True, "half": 28, "glow": (170, 90, 255), "tile": True,
+    "arcane": {"raw": "arcane", "bg": "white", "solid": True, "ring": 430, "half": 28, "glow": (170, 90, 255), "tile": True,
                "stretch": 0},
 }
 pa.SPECS.update(MAGE)   # ring() reads its spec from priest_art's table by name
@@ -38,7 +38,7 @@ pa.SPECS.update(MAGE)   # ring() reads its spec from priest_art's table by name
 
 def light(im, name):
     """Each look's own light over its ring: embers, rime or runes."""
-    s, c, R = MAGE[name], pa.N / 2, pa.RING
+    s, c, R = MAGE[name], pa.N / 2, MAGE[name]["ring"]   # Wildring.lua's SKINS.<look>.ring must match
     rnd = random.Random({"fire": 31, "frost": 32, "arcane": 33}[name])
     over = Image.new("RGBA", im.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(over)
