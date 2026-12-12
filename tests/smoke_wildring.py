@@ -741,7 +741,7 @@ def main():
     for t in ns.TOKENS.values():
         assert (Path(__file__).resolve().parents[1] / "art" / f"{t[1]}.tga").exists(), t[1]
     toks = [b for b in byname.values() if b.shown]
-    assert len(toks) == 15, len(toks)
+    assert len(toks) == 16, len(toks)          # with the action-bar token (12 Dec)
     pts = [(hx + tk.x, hy + tk.y) for tk in toks]
     sz = 0.034 * 1080
     for i, p in enumerate(pts):

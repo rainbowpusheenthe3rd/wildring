@@ -1568,6 +1568,8 @@ local TOKENS = {
     { "spellbook", "Spellbook", "SpellbookMicroButton", nil },
     { "talents", "Talents", "TalentMicroButton", "/run if ToggleTalentFrame then ToggleTalentFrame() end" },
     { "professions", "Professions", "ProfessionMicroButton", "/run if ToggleProfessionsBook then ToggleProfessionsBook() end" },
+    -- Blizzard's first action bar out beside the ring, or away again (12 Dec: "not obvious where to click")
+    { "actionbar", "Blizzard's action bar", nil, "/wildring bar" },
     { "legacy", "Legacy", "LegacyMicroButton", nil, "menu", true },
     { "finder", "Group finder", "LFDMicroButton", nil, "menu" },
     { "guild", "Guild", "GuildMicroButton", nil, "menu", true },

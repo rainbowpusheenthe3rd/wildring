@@ -247,9 +247,20 @@ def g_shop(with_disc=True):
     return im
 
 
+def g_actionbar(with_disc=True):
+    """Blizzard's first action bar: a row of four buttons, the second lit."""
+    im, d = canvas(with_disc)
+    for k in range(4):
+        x = 46 + 42 * k
+        d.rounded_rectangle((*P(x, 106), *P(x + 36, 142)), radius=6 * SS, fill=GOLD if k == 1 else SILVER,
+                            outline=GOLD_D if k == 1 else LAV_D, width=4 * SS)
+    d.line((*P(46, 160), *P(208, 160)), fill=GOLD_D, width=5 * SS)
+    return im
+
+
 ICONS = {"finder": g_finder, "guild": g_guild, "friends": g_friends, "legacy": g_legacy,
          "collections": g_collections, "journal": g_journal, "housing": g_housing, "shop": g_shop, "map": g_map, "quests": g_quests, "bags": g_bags, "character": g_character, "spellbook": g_spellbook,
-         "talents": g_talents, "game_menu": g_game_menu, "menu": g_moon}
+         "talents": g_talents, "game_menu": g_game_menu, "menu": g_moon, "actionbar": g_actionbar}
 
 
 def main():
