@@ -1517,20 +1517,6 @@ def main():
     G.SlashCmdList.WILDRING("bar")
     assert G.WildringChar.blizzBar and same(G.MainActionBar.parent, G.UIParent), "bar 1 is out"
     assert same(G.MultiBarBottomLeft.parent, parked) and same(G.PlayerFrame.parent, parked), "the rest stay parked"
-    pt = G.MainActionBar.points[len(G.MainActionBar.points)]
-    assert pt[1] == "BOTTOM" and pt[3] == "BOTTOM" and pt[4] == 0, "bar 1 centred at the bottom, not where Edit Mode left it"
-    mab = G.MainActionBar
-    mab.SetPoint(mab, "BOTTOMLEFT", G.UIParent, "BOTTOMLEFT", 345, 0)   # Blizzard lays it out again (a form change)
-    pt = mab.points[len(mab.points)]
-    assert pt[1] == "BOTTOM" and pt[4] == 0, "held: back in the centre at once"
-    lua.execute("combat = true")
-    mab.protected = False
-    mab.SetPoint(mab, "BOTTOMLEFT", G.UIParent, "BOTTOMLEFT", 345, 0)   # in a fight: left until it ends
-    assert mab.points[len(mab.points)][1] == "BOTTOMLEFT"
-    lua.execute("combat = false")
-    fire(E, "PLAYER_REGEN_ENABLED")
-    assert mab.points[len(mab.points)][1] == "BOTTOM", "and back in the centre when the fight ends"
-    mab.protected = True
     ns.Set(False)
     ns.Set(True)
     assert same(G.MainActionBar.parent, G.UIParent), "stays out after off and on"

@@ -3309,45 +3309,8 @@ local function Park(on)
             end
         end
     end
-    if on and ns.PlaceBlizzBars then ns.PlaceBlizzBars() end
 end
 ns.Park = Park
-
---- Centres the Blizzard bars that are out at the bottom of the screen, under your character: bar 1 at the
---- bottom, bar 2 just above it (12 Dec: Luke, "Fix the positions": they came back at Edit Mode's spot, to the
---- left over the chat). Held there: Blizzard lays the bars out again on a form change or a loading screen
---- (12 Dec: "breaks when coming out" of cat form), so a move it makes is undone at once, or after the fight,
---- since they're secure frames. Not while Edit Mode is open, so you can still arrange things there.
-function ns.PlaceBlizzBars()
-    if not char then return end
-    if InCombatLockdown() then ns.barsLate = true return end
-    local one = char.blizzBar and (_G.MainActionBar or _G.MainMenuBar)
-    local two = char.blizzBar2 and _G.MultiBarBottomLeft
-    ns.barsPlacing = true
-    if one then
-        one:ClearAllPoints()
-        one:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 6)
-    end
-    if two then
-        two:ClearAllPoints()
-        if one then two:SetPoint("BOTTOM", one, "TOP", 0, 4)
-        else two:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 6) end
-    end
-    ns.barsPlacing = false
-    ns.barsHooked = ns.barsHooked or {}
-    for _, f in ipairs({ _G.MainActionBar or _G.MainMenuBar, _G.MultiBarBottomLeft }) do
-        if f and not ns.barsHooked[f] then
-            ns.barsHooked[f] = true
-            hooksecurefunc(f, "SetPoint", function()
-                if ns.barsPlacing or not char or char.off then return end
-                if not (char.blizzBar or char.blizzBar2) then return end
-                if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end
-                if InCombatLockdown() then ns.barsLate = true return end
-                ns.PlaceBlizzBars()
-            end)
-        end
-    end
-end
 
 --- Keeps one of Blizzard's first two action bars out beside the ring, or parks it again. Out of combat only.
 ---@param v boolean true to keep the bar out
@@ -4108,7 +4071,6 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
             if pcall(ns.MoveBars) and char.barsMoved then Layout() ns.UpdateButtons() end
         end
         pcall(ns.BagSlots)                               -- bags opened or closed in the fight
-        if ns.barsLate then ns.barsLate = nil pcall(ns.PlaceBlizzBars) end  -- moved in the fight: back now
         calmAt = GetTime() + CALM
         C_Timer.After(CALM, function()
             if calmAt and GetTime() >= calmAt and not InCombatLockdown() then

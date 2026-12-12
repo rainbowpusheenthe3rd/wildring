@@ -3,7 +3,6 @@
 ## Unreleased
 
 - A click on the moon closes its fan, and another click opens it again (it still opens on hover). Right-click still locks the icons.
-- Blizzard's bars, when you bring them out, sit centred at the bottom under your character, bar 2 above bar 1, instead of where Edit Mode left them over the chat. They stay there after a form change or a loading screen (if it happens in a fight, they go back when the fight ends).
 - Bars 1 and 2 are yours: once per character, the ring's spells and keys move to bars 3 and 4 (each key with its spell, a taken slot never overwritten), and the ring stops reading bars 1 and 2. Fill them with what you like and show them with `/wildring bar` and `bar2`. A druid, warrior or rogue keeps bar 1 on the ring, because the game turns it over with the form or stance. If there's no empty slot to move a spell to, nothing moves and chat says so.
 
 - Faded parts come up by resting the mouse on them, not by touching them: the XP bars, the minimap, the pocket bar, the cog and the fan's moon wait 0.3 s under the mouse, climb to full over 1.5 s, and settle back over 0.5 s, so a mouse passing over leaves them faint. The cog and the moon are still full while their menus are open. About once a minute, out of a fight, a small glint slides along the XP bar to show it's there; the bar itself stays faint. The bellflower sparkles about once a minute until you point at it; the first time each login, everything faded glows up over 2 s, holds for 2 s and fades back.
