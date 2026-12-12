@@ -1039,7 +1039,7 @@ local function Layout()
     for bi, bar in ipairs(BARS) do
         for n = 1, bar[2] do
             local d = _G[bar[1] .. n]
-            if d then
+            if d and not ns.OwnBar(bi) then
                 order = order + 1
                 local slots = {}
                 for f, off in pairs(FORM_OFFSET) do slots[f] = bi == 1 and (n + off) or d.action end
@@ -3322,6 +3322,105 @@ function ns.CycleBlizzBars()
     return ns.SetBlizzBar(true, 1) and ns.SetBlizzBar(false, 2)
 end
 
+-- Bars 1 and 2 are yours (12 Dec: Luke, "Wildring doesn't change, but the user has the option to pull the spells
+-- they want to bars 1 and 2, which they now have the option to display"): the ring, arrange mode and the key
+-- suggestions take their spells and keys from bars 3 and up, and what you put on bars 1 and 2 stays off the ring.
+-- A druid keeps bar 1, the only bar the game turns over with the form (cat, bear and moonkin pages); so do a
+-- warrior (stances) and a rogue (stealth), whose bar 1 pages the same way.
+ns.PAGED = { DRUID = true, WARRIOR = true, ROGUE = true }
+
+--- Whether a bar is the player's own, left alone by the ring. Only once the ring's spells have moved off it.
+---@param bi number the bar's place in BARS (1 the main bar, 2 the bottom-left)
+---@return boolean
+function ns.OwnBar(bi)
+    if not (char and char.barsMoved) or (bi ~= 1 and bi ~= 2) then return false end
+    return bi == 2 or not (UnitClass and ns.PAGED[select(2, UnitClass("player"))])
+end
+
+--- Whether an action slot is on one of the player's own bars (the main bar's caster page for bar 1).
+---@param slot number
+---@return boolean
+function ns.OwnSlot(slot)
+    for bi = 1, 2 do
+        if ns.OwnBar(bi) then
+            local bar = BARS[bi]
+            for n = 1, bar[2] do
+                local d = _G[bar[1] .. n]
+                if (bi == 1 and n or (d and d.action)) == slot then return true end
+            end
+        end
+    end
+    return false
+end
+
+--- Moves the ring's spells and keys off bars 1 and 2, once per character: bar 1's slot n to bar 3's slot n, bar
+-- 2's to bar 4's, each key with its spell (and a key on an empty slot to the matching empty one). A taken slot is
+-- never overwritten: the spell goes to the first empty slot on bars 3 and up instead. If one can't move (no empty
+-- slot), it stays, chat says so, and the ring keeps reading bars 1 and 2 until a later login finds room, so nothing
+-- drops off the ring. A druid's, warrior's or rogue's bar 1 stays. Out of combat; a fight puts it off until the fight ends.
+---@return number how many spells moved
+function ns.MoveBars()
+    if not char or char.barsMoved or char.off or not UnitClass or not PickupAction or not PlaceAction then return 0 end
+    if InCombatLockdown() then ns.moveBarsDue = true return 0 end
+    ns.moveBarsDue = nil
+    local druid = ns.PAGED[select(2, UnitClass("player"))]   -- bar 1 pages with the form: it stays
+    local spots, free = {}, {}                           -- bar 3's and bar 4's slots by source; every empty slot
+    for bi = 3, #BARS do
+        local bar = BARS[bi]
+        for n = 1, bar[2] do
+            local d = _G[bar[1] .. n]
+            if d and d.action then
+                local spot = { slot = d.action, command = bar[3] .. n }
+                if bi <= 4 then spots[(bi - 2) * 100 + n] = spot end   -- bar 1's n is bar 3's n; bar 2's, bar 4's
+                free[#free + 1] = spot
+            end
+        end
+    end
+    local moved, stuck = {}, 0
+    for bi = druid and 2 or 1, 2 do
+        local bar = BARS[bi]
+        for n = 1, bar[2] do
+            local d = _G[bar[1] .. n]
+            local slot, command = bi == 1 and n or (d and d.action), bar[3] .. n
+            local keys = { GetBindingKey(command) }
+            local to = spots[bi * 100 + n]
+            if slot and Filled(slot) then
+                if not to or Filled(to.slot) then
+                    to = nil
+                    for _, f in ipairs(free) do                   -- an empty slot with no key first
+                        if not Filled(f.slot) and not GetBindingKey(f.command) then to = f break end
+                    end
+                    for _, f in ipairs(to and {} or free) do if not Filled(f.slot) then to = f break end end
+                end
+                if to then
+                    ClearCursor()
+                    PickupAction(slot)
+                    PlaceAction(to.slot)
+                    ClearCursor()
+                    moved[#moved + 1] = ActionSpell(to.slot) or "?"
+                    for _, k in ipairs(keys) do SetBinding(k, to.command) end
+                else
+                    stuck = stuck + 1
+                end
+            elseif to and #keys > 0 and not GetBindingKey(to.command) and not Filled(to.slot) then
+                for _, k in ipairs(keys) do SetBinding(k, to.command) end
+            end
+        end
+    end
+    SaveBindings(CHARACTER_BINDINGS or 2)
+    char.keysOwn = true                                  -- Moonwater stops re-binding its layout at login
+    local say = "|cffa8d39fWildring|r: "
+    if stuck > 0 then
+        print(say .. ("%d spell%s on bars 1 and 2 had no empty slot on bars 3 and up, so the ring still reads bars 1 and 2 for now. Free a slot and it moves at your next login."):format(stuck, stuck == 1 and "" or "s"))
+    else
+        char.barsMoved = 1
+        print(say .. (druid and "bar 2 is yours now" or "bars 1 and 2 are yours now")
+            .. (#moved > 0 and (": the ring's spells and keys moved to bars 3 and 4 (" .. table.concat(moved, ", ") .. ")") or "")
+            .. ". Fill them as you like; /wildring bar and bar2 show them.")
+    end
+    return #moved
+end
+
 -- The bag slots come back while your bags are open (5 Dec: Luke, "Can't add new bag": they sit on BagsBar, which is
 -- parked). Out of combat only; it goes away again when the last bag closes.
 do
@@ -3916,7 +4015,12 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
     end
     if e == "PLAYER_ENTERING_WORLD" then
         pcall(ns.UpdateSkin, true)
-        C_Timer.After(1, function() if not char.off then ns.Set(true) end end)
+        C_Timer.After(1, function()
+            if not char.off then
+                pcall(ns.MoveBars)                       -- once per character: the ring off bars 1 and 2
+                ns.Set(true)
+            end
+        end)
         C_Timer.After(2, function() if ns.PlaceAuto then pcall(ns.PlaceAuto) end end)  -- Travel, Aquatic once known
         return
     end
@@ -3947,6 +4051,9 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         SkinSound("close")
     elseif e == "PLAYER_REGEN_ENABLED" then
         if pending ~= nil then local p = pending pending = nil ns.Set(p) return end
+        if ns.moveBarsDue then                           -- the move waited for the fight to end
+            if pcall(ns.MoveBars) and char.barsMoved then Layout() ns.UpdateButtons() end
+        end
         pcall(ns.BagSlots)                               -- bags opened or closed in the fight
         calmAt = GetTime() + CALM
         C_Timer.After(CALM, function()
@@ -4035,9 +4142,10 @@ end
 function ns.SlotForKey(key)
     local command = GetBindingAction and GetBindingAction(key)
     if not command or command == "" then return nil end
-    for _, bar in ipairs(BARS) do
+    for bi, bar in ipairs(BARS) do
         local n = command:match("^" .. bar[3] .. "(%d+)$")
         if n then
+            if ns.OwnBar(bi) then return nil end
             local d = _G[bar[1] .. n]
             return d and d.action
         end
@@ -4260,7 +4368,7 @@ function ns.KeysToTopRanks()
     if InCombatLockdown() or not PickupAction or not PlaceAction then return {} end
     local groups = {}
     for bi, bar in ipairs(BARS) do
-        for n = 1, bar[2] do
+        for n = 1, ns.OwnBar(bi) and 0 or bar[2] do
             local d = _G[bar[1] .. n]
             local slot = bi == 1 and n or (d and d.action)
             if slot and Filled(slot) then
@@ -4563,9 +4671,10 @@ do
     --- The slots you can see alongside a page: its own 12 and the two bottom bars, which don't page.
     local function Seen(page)
         local s = {}
-        local own = (page == 48 or page == 60) and 0 or page
+        local own = (page == 24 or page == 48 or page == 60) and 0 or page
         for n = 1, 12 do s[#s + 1] = own + n end
         for n = 49, 72 do s[#s + 1] = n end
+        for n = 25, 36 do s[#s + 1] = n end              -- bar 4, where bar 2's spells go once it's yours
         return s
     end
 
@@ -4599,17 +4708,20 @@ do
         end
         -- Fishing off the main caster bar (slots 1-12) onto the first empty bottom-left slot (61-72), then 49-60
         local moved = 0
-        for slot = 1, 12 do
+        local dests = ns.OwnBar(2) and { 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 49, 50, 51, 52, 53, 54, 55, 56,
+                                          57, 58, 59, 60 }
+            or { 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60 }
+        for slot = 1, ns.OwnBar(1) and 0 or 12 do
             if Filled(slot) and ActionSpell(slot) == "Fishing" then
-                for _, dest in ipairs({ 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 49, 50, 51, 52, 53, 54, 55, 56, 57,
-                                        58, 59, 60 }) do
+                for _, dest in ipairs(dests) do
                     if not Filled(dest) then
                         ClearCursor()
                         PickupAction(slot)
                         if GetCursorInfo() then
                             PlaceAction(dest)
                             moved = moved + 1
-                            Say("Fishing is off your main bar, on the bottom-left bar now; Kingfisher's key and a double right-click cast it.")
+                            Say(("Fishing is off your main bar, on the %s bar now; Kingfisher's key and a double right-click cast it."):format(
+                                dest <= 36 and "right-hand" or dest <= 60 and "bottom-right" or "bottom-left"))
                         end
                         ClearCursor()
                         break
@@ -4630,7 +4742,9 @@ do
         if not set then Say(("no suggested set for %s yet; drag spells from the tray instead"):format(class and class:lower() or "your class")) return 0, 0 end
         local book = ns.Book()
         local placed, given = 0, 0
+        local mine2 = ns.OwnBar(2)                       -- bar 2 is yours: its part of the set goes on bar 4
         for page, list in pairs(set.pages) do
+            if mine2 and page == 60 then page = 24 end
             for n, what in ipairs(list) do
                 local name = type(what) == "table" and what[1] or what
                 local rank = type(what) == "table" and what[2] or nil
@@ -4659,6 +4773,7 @@ do
             end
         end
         for prefix, keys in pairs(set.keys) do
+            if mine2 and prefix == "MULTIACTIONBAR1BUTTON" then prefix = "MULTIACTIONBAR3BUTTON" end
             for n, key in ipairs(keys) do
                 local command = prefix .. n
                 if not GetBindingKey(command) and (GetBindingAction(key) or "") == "" then
@@ -4712,7 +4827,7 @@ do
     function ns.TrayContents()
         local onBars = {}
         for s = 1, 120 do
-            local n = Filled(s) and ActionSpell(s)
+            local n = not ns.OwnSlot(s) and Filled(s) and ActionSpell(s)
             if n then onBars[n] = true end
         end
         local spells = {}
@@ -4724,8 +4839,8 @@ do
         end
         table.sort(spells, function(a, b) return a.name < b.name end)
         local open = {}
-        for _, bar in ipairs(BARS) do
-            for n = 1, bar[2] do
+        for bi, bar in ipairs(BARS) do
+            for n = 1, ns.OwnBar(bi) and 0 or bar[2] do
                 local d = _G[bar[1] .. n]
                 local key = GetBindingKey(bar[3] .. n)
                 if d and d.action and key and not Filled(d.action) then

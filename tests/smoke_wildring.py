@@ -1604,6 +1604,70 @@ def main():
     assert abs(cog.alpha - 0.2) < 1e-6, "the glow-up happens once a login"
     print("the bellflower: sparkles about once a minute until touched; the first touch glows everything up, once")
 
+    # bars 1 and 2 are yours: once per character the ring's spells and keys move to bars 3 and 4 (a druid keeps bar 1,
+    # which pages with the form); a taken slot is never overwritten; with no room nothing moves off the ring
+    lua.execute("""
+      combat = false cursor = nil
+      function UnitClass() return "Mage", "MAGE" end
+      for i = 1, 12 do
+        local a = CreateFrame("CheckButton", "MultiBarBottomRightButton" .. i) a.action = 48 + i
+        local r = CreateFrame("CheckButton", "MultiBarRightButton" .. i) r.action = 24 + i
+        _G["MultiBarBottomLeftButton" .. i].action = 60 + i
+      end
+      function Reset()
+        for s = 1, 120 do slots[s] = nil end
+        binds = {}
+        WildringChar.barsMoved, WildringChar.off, printed = nil, nil, {}
+      end
+      Reset()
+      slots[1], slots[2], slots[61] = 5176, 8921, 774
+      slots[50] = 2912                                   -- bar 3's second slot is taken: Moonfire can't go there
+      binds.ACTIONBUTTON1, binds.ACTIONBUTTON2, binds.MULTIACTIONBAR1BUTTON1 = "1", "2", "SHIFT-1"
+    """)
+    char = G.WildringChar
+    assert not ns.OwnBar(1) and not ns.OwnBar(2), "until the move, the ring reads bars 1 and 2"
+    assert ns.MoveBars() == 3
+    slots, binds = G.slots, G.binds
+    assert slots[1] is None and slots[2] is None and slots[61] is None, "bars 1 and 2 are empty now"
+    assert slots[49] == 5176 and binds["MULTIACTIONBAR2BUTTON1"] == "1", "bar 1's slot 1 and its key: bar 3's slot 1"
+    assert slots[25] == 774 and binds["MULTIACTIONBAR3BUTTON1"] == "SHIFT-1", "bar 2's slot 1 and its key: bar 4's slot 1"
+    assert slots[50] == 2912, "a taken slot is never overwritten"
+    moon = [k for k in range(51, 61) if slots[k] == 8921]
+    assert len(moon) == 1 and binds["MULTIACTIONBAR2BUTTON" + str(moon[0] - 48)] == "2", "Moonfire and its key went to the next empty slot"
+    assert char.barsMoved == 1 and ns.OwnBar(1) and ns.OwnBar(2) and ns.OwnSlot(1) and ns.OwnSlot(61) and not ns.OwnSlot(49)
+    assert "bars 1 and 2 are yours now" in G.printed[len(G.printed)]
+    lua.execute("slots[3] = 8936")                      # your own spell on your own bar
+    assert ns.MoveBars() == 0 and slots[3] == 8936 and slots[49] == 5176, "the move runs once"
+    G.SlashCmdList.WILDRING("relayout")
+    ring = set()
+    i = 1
+    while G["WildringButton" + str(i)] is not None:
+        d = G["WildringButton" + str(i)].attrs["clickbutton"]
+        if d is not None and G["WildringButton" + str(i)].entry is not None:
+            ring.add(d.name)
+        i += 1
+    assert "MultiBarBottomRightButton1" in ring and "MultiBarRightButton1" in ring, ring
+    assert not any(n.startswith("ActionButton") or n.startswith("MultiBarBottomLeftButton") for n in ring), ring
+    # a druid keeps bar 1: only bar 2 moves
+    lua.execute("""
+      Reset()
+      function UnitClass() return "Druid", "DRUID" end
+      slots[1], slots[61] = 5176, 774
+      binds.ACTIONBUTTON1, binds.MULTIACTIONBAR1BUTTON1 = "1", "SHIFT-1"
+    """)
+    assert ns.MoveBars() == 1
+    binds = G.binds
+    assert slots[1] == 5176 and binds["ACTIONBUTTON1"] == "1" and slots[25] == 774 and binds["MULTIACTIONBAR3BUTTON1"] == "SHIFT-1"
+    assert not ns.OwnBar(1) and ns.OwnBar(2), "a druid's bar 1 still pages with the form"
+    # in a fight it waits; with no empty slot nothing moves off the ring
+    lua.execute("Reset() function UnitClass() return \"Mage\", \"MAGE\" end slots[1] = 5176 combat = true")
+    assert ns.MoveBars() == 0 and ns.moveBarsDue and not char.barsMoved and slots[1] == 5176
+    lua.execute("combat = false for s = 25, 36 do slots[s] = 2912 end for s = 49, 60 do slots[s] = 2912 end")
+    assert ns.MoveBars() == 0 and slots[1] == 5176 and not char.barsMoved and not ns.OwnBar(1)
+    assert "no empty slot" in G.printed[len(G.printed)]
+    lua.execute("Reset()")
+    print("bars 1 and 2 are yours: the ring's spells and keys move to bars 3 and 4 once; a druid keeps bar 1")
+
 
 if __name__ == "__main__":
     main()
