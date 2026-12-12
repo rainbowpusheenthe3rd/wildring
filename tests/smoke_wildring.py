@@ -26,6 +26,7 @@ now, combat, affecting = 100, false, false
 timers = {}
 function GetTime() return now end
 function InCombatLockdown() return combat end
+function GetCursorInfo() end  -- nothing held (the pocket checks redefine it)
 function UnitAffectingCombat() return affecting end
 C_Timer = {
   After = function(s, fn) timers[#timers + 1] = { at = now + s, fn = fn } end,
@@ -1419,9 +1420,17 @@ def main():
     lua.execute("cursor = nil")
     ns.PocketAlpha()
     assert G.WildringPocket2.alpha == 0 and 0 < p1.alpha < 0.5, "at rest: filled faint, empty gone"
+    rest = p1.alpha
     p1.scripts.OnEnter(p1)
-    assert p1.alpha == 1, "full under the mouse"
+    tick(4)                                    # 0.2 s: a mouse passing over
+    assert p1.alpha == rest, "passing over doesn't stir it"
+    tick(36)                                   # 2 s in all: the wait, then the climb
+    assert p1.alpha == 1, "full once the mouse has rested on it"
     p1.scripts.OnLeave(p1)
+    tick(4)
+    assert rest < p1.alpha < 1, "settling back, not snapping"
+    tick(10)
+    assert p1.alpha == rest, "back at rest half a second later"
     assert not ns.PocketPickup(1), "locked: stays"
     ns.ToggleLock()
     assert ns.PocketPickup(1) and G.cursor == 467 and not p1.attrs["type"], "unlocked: drag it off"
@@ -1523,6 +1532,77 @@ def main():
     G.SlashCmdList.WILDRING("bars")
     assert not G.WildringChar.blizzBar and not G.WildringChar.blizzBar2
     print("/wildring bar2 and the cog's bars token: the second bar too, stepping none, first, first two")
+
+    # hover by dwelling: a mouse passing over the XP bar barely stirs it; resting on it brings it up slowly
+    xp = G.MainStatusTrackingBarContainer
+    xp.shown, xp.over = True, False
+    tick(20)
+    assert abs(xp.alpha - 0.2) < 1e-6, xp.alpha
+    xp.over = True
+    tick(5)                                    # 0.25 s, inside the wait
+    assert abs(xp.alpha - 0.2) < 1e-6, "passing over: no change"
+    tick(16)                                   # 1.05 s: part way up
+    assert 0.3 < xp.alpha < 0.9, xp.alpha
+    tick(20)                                   # 2.05 s: full
+    assert xp.alpha == 1, xp.alpha
+    xp.over = False
+    tick(5)
+    assert 0.2 < xp.alpha < 1, "settling, not snapping"
+    tick(6)
+    assert abs(xp.alpha - 0.2) < 1e-6, "back at rest after half a second"
+    print("dwell: resting the mouse on a faded part brings it up slowly; passing over leaves it; it settles back")
+
+    # the XP bar's glint: about once a minute out of a fight, sliding along it; the bar stays at its faint rest
+    glint = G.WildringGlint
+    starts, was, peak = [], False, 0
+    for i in range(2600):                      # 130 s
+        tick(1)
+        if glint.shown and not was:
+            starts.append(i)
+        was = glint.shown
+        peak = max(peak, glint.alpha if glint.shown else 0)
+        assert abs(xp.alpha - 0.2) < 1e-6, "the glint never brightens the bar itself"
+    assert len(starts) == 2 and 1200 <= starts[1] - starts[0] <= 1230, starts
+    assert 0.5 < peak <= 0.8, peak
+    assert not glint.shown or glint.points, "it rides along the bar"
+    lua.execute("combat = true")
+    for _ in range(1300):
+        tick(1)
+        assert not glint.shown or glint.t, "no new glint in a fight"
+    lua.execute("combat = false")
+    print("the XP bar's glint: about once a minute, out of a fight; the bar stays faint")
+
+    # the bellflower: a sparkle about once a minute until it's touched; the first touch glows up everything faded,
+    # once a login
+    bell = G.WildringBell
+    bell.shown = True
+    ns.bellTouched, ns.sparkT = None, None
+    sparks, was = 0, False
+    for _ in range(2500):                      # 125 s
+        tick(1)
+        on = bell.spark.alpha > 0
+        sparks += on and not was
+        was = on
+    assert sparks == 2, sparks
+    cog = G.WildringMoon
+    G.WildringTokens.shown, cog.over = False, False
+    tick(20)
+    assert abs(cog.alpha - 0.2) < 1e-6 and abs(xp.alpha - 0.2) < 1e-6
+    bell.scripts.hookOnEnter(bell)
+    assert ns.bellTouched and bell.spark.alpha == 0
+    tick(20)                                   # 1 s: half way up
+    assert 0.4 < cog.alpha < 0.8 and 0.4 < xp.alpha < 0.8, (cog.alpha, xp.alpha)
+    tick(40)                                   # 3 s: held full
+    assert cog.alpha == 1 and xp.alpha == 1, (cog.alpha, xp.alpha)
+    tick(60)                                   # 6 s: back down
+    assert abs(cog.alpha - 0.2) < 1e-6 and abs(xp.alpha - 0.2) < 1e-6, (cog.alpha, xp.alpha)
+    for _ in range(1300):
+        tick(1)
+        assert bell.spark.alpha == 0, "no more sparkles once it's been touched"
+    bell.scripts.hookOnEnter(bell)
+    tick(20)
+    assert abs(cog.alpha - 0.2) < 1e-6, "the glow-up happens once a login"
+    print("the bellflower: sparkles about once a minute until touched; the first touch glows everything up, once")
 
 
 if __name__ == "__main__":

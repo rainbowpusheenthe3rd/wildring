@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Faded parts come up by resting the mouse on them, not by touching them: the XP bars, the minimap, the pocket bar, the cog and the fan's moon wait 0.3 s under the mouse, climb to full over 1.5 s, and settle back over 0.5 s, so a mouse passing over leaves them faint. The cog and the moon are still full while their menus are open. About once a minute, out of a fight, a small glint slides along the XP bar to show it's there; the bar itself stays faint. The bellflower sparkles about once a minute until you point at it; the first time each login, everything faded glows up over 2 s, holds for 2 s and fades back.
+
 - Blizzard's first and second action bars can come back beside the ring: the cog's action-bar token steps none, the first, the first two; or a switch for each in the bellflower's settings, or `/wildring bar` and `/wildring bar2`. Any bar dressing such as Homeland's comes with them.
 
 - The orc mage: Arcane Intellect, your armour and Dampen or Amplify Magic as leaves on the ring; Clearcasting, Presence of Mind, Arcane Power, Missile Barrage, Combustion, Hot Streak, Fingers of Frost and Ice Block as flowers. A look for each talent tree: Fire in blackened iron and ember-stitched leather, Frost in frost-rimed wolf hide and bone, Arcane in carved bone with violet runes.

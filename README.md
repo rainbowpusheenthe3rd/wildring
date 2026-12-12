@@ -55,7 +55,8 @@ designs. Early and changing quickly.
   translucent (its own slider) and comes up full under the mouse.
 - **Blizzard's first two action bars when you want them:** the cog's action-bar token, a switch for each in the bellflower's settings, or `/wildring bar` and `/wildring bar2`;
   they come back beside the ring, dressed by Homeland if you have it.
-- **The XP bar stays**, faint until the mouse is over it.
+- **The XP bar stays**, faint until the mouse rests on it; a small glint runs along it about once a minute to show where it is.
+- **Faded parts come up when the mouse rests on them**, not as it passes; the first time you point at the bellflower each login, everything faded glows up for a moment so you can see where it all is.
 - **A priest wears its spec.** Shadow is black silk lace at the edge of madness, Discipline a thin grey cotton band
   with a shield line, Holy white satin and embroidered roses with ordered rays of light. Shadowform always wears the
   lace. Buffs are roses that close and turn to crimson thread; each look has its own sound as the ring closes and

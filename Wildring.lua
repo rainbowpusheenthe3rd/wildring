@@ -143,6 +143,64 @@ local XP_REST = 0.2
 ns.FADED = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer",
              "MinimapCluster" }
 
+-- Hover by dwelling (12 Dec, Luke: "WHILE THE MOUSE IS RESTING OVER THE ITEM it slowly brings it back to full
+-- strength"). A faded part (the XP bars, the minimap, the pocket bar, the cog, the fan's moon) waits a moment under
+-- the mouse, then climbs slowly to full; a mouse passing over barely stirs it. Away, it settles back. Parts that
+-- open something on touch (the cog's tokens, the fan) are full while it's open. Seconds throughout.
+ns.DWELL = {
+    delay = 0.3, rise = 1.5, fall = 0.5,                    -- the wait under the mouse, the climb to full, the settle
+    revealRise = 2, revealHold = 2, revealFall = 2,         -- the bellflower's glow-up of everything faded
+    glintEvery = 60, glintTime = 1.2,                       -- the XP bar's glint: how often, how long it takes
+    sparkEvery = 60, sparkTime = 1.2,                       -- the bellflower's sparkle, until you've touched it
+}
+ns.dwell = {}                       -- part -> { over = seconds under the mouse, k = 0 at rest .. 1 full }
+ns.reveal = { k = 0 }               -- the glow-up: t counts through it while it plays, k how far up it is
+
+--- Moves one part's dwell on by dt seconds.
+-- @param key the part's name
+-- @param over whether the mouse is on it
+-- @param dt seconds since the last step
+-- @param forced true while it's held full (its menu open): it's full, and settles from there
+-- @return k, 0 at rest to 1 full
+function ns.DwellStep(key, over, dt, forced)
+    local st = ns.dwell[key]
+    if not st then st = { over = 0, k = 0 } ns.dwell[key] = st end
+    local D = ns.DWELL
+    if forced then
+        st.over, st.k = 0, 1
+    elseif over then
+        st.over = st.over + dt
+        if st.over > D.delay then st.k = math.min(1, st.k + dt / D.rise) end
+    else
+        st.over = 0
+        st.k = math.max(0, st.k - dt / D.fall)
+    end
+    return st.k
+end
+
+--- A part's opacity: its resting opacity raised by its dwell, or by the bellflower's glow-up if that's higher.
+-- @param key the part's name
+-- @param rest its opacity with the mouse away
+function ns.DwellAlpha(key, rest)
+    local st = ns.dwell[key]
+    local k = math.max(st and st.k or 0, ns.reveal.k)
+    if k >= 1 then return 1 end
+    return rest + (1 - rest) * k
+end
+
+--- Moves the glow-up on by dt: up over revealRise, held for revealHold, down over revealFall.
+function ns.RevealStep(dt)
+    local r, D = ns.reveal, ns.DWELL
+    if not r.t then r.k = 0 return end
+    r.t = r.t + dt
+    local t = r.t
+    if t < D.revealRise then r.k = t / D.revealRise
+    elseif t < D.revealRise + D.revealHold then r.k = 1
+    elseif t < D.revealRise + D.revealHold + D.revealFall then
+        r.k = 1 - (t - D.revealRise - D.revealHold) / D.revealFall
+    else r.k, r.t = 0, nil end
+end
+
 --- A key as a short label: SHIFT-1 -> s1, CTRL-Q -> cQ, ALT-MOUSEWHEELUP -> aWu.
 local function Short(key)
     if not key then return "" end
@@ -1208,9 +1266,9 @@ moon:HookScript("OnClick", function(_, button)
     if button == "RightButton" then Wildring_GameMenu() end
 end)
 
---- The cog: full while the mouse is on it or its orbit is open, faint otherwise.
+--- The cog: full while its orbit is open; otherwise faint, rising while the mouse rests on it (ns.DwellStep).
 function ns.CogAlpha()
-    moon:SetAlpha((tokens:IsShown() or moon:IsMouseOver()) and 1 or COG_REST)
+    moon:SetAlpha(tokens:IsShown() and 1 or ns.DwellAlpha("cog", COG_REST))
 end
 moon:HookScript("OnEnter", function(self)
     ns.CogAlpha()
@@ -1280,6 +1338,20 @@ bell:SetScript("OnLeave", function() GameTooltip:Hide() ns.Unhover() end)
 bell:SetScript("OnUpdate", function(self, dt)                -- a slow glow, about seven seconds a breath
     self.phase = (self.phase or 0) + dt
     self.halo:SetAlpha(0.55 + 0.3 * math.sin(self.phase * 0.9))
+end)
+bell.spark = Tex(bell, "bell_glow", "OVERLAY")            -- the sparkle that asks to be touched
+bell.spark:SetPoint("CENTER")
+bell.spark:SetBlendMode("ADD")
+bell.spark:SetVertexColor(0.85, 1, 0.95)
+bell.spark:SetAlpha(0)
+-- The first touch each login glows everything faded up and back (12 Dec, Luke: "every minute do a little sparkle
+-- that entices you to mouse over it and thereafter slowly glow up everything and do this once per login").
+bell:HookScript("OnEnter", function()
+    if ns.bellTouched then return end
+    ns.bellTouched = true
+    ns.reveal.t = 0
+    ns.sparkT = nil
+    bell.spark:SetAlpha(0)
 end)
 bell:Hide()
 ns.bell = bell
@@ -1783,7 +1855,7 @@ fanMoon:SetAttribute("_onenter", [[ self:GetFrameRef("fan"):Show() ]])
 fanMoon:SetAttribute("_onleave", FAN_CLOSE)
 fan:SetAttribute("_onleave", FAN_CLOSE)
 fan:HookScript("OnShow", function() fanMoon:SetAlpha(1) end)
-fan:HookScript("OnHide", function() fanMoon:SetAlpha(fanMoon:IsMouseOver() and 1 or ns.FanRest()) end)
+fan:HookScript("OnHide", function() ns.FanAlpha() end)
 fanMoon:HookScript("OnEnter", function(self)
     self:SetAlpha(1)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1797,7 +1869,7 @@ fanMoon:HookScript("OnEnter", function(self)
 end)
 fanMoon:HookScript("OnLeave", function(self)
     GameTooltip:Hide()
-    if not fan:IsShown() then self:SetAlpha(ns.FanRest()) end
+    ns.FanAlpha()
 end)
 fanMoon:SetScript("OnClick", function(_, button) if button == "RightButton" then ns.ToggleLock() end end)
 
@@ -2226,22 +2298,29 @@ function ns.SetupPocket()
     return true
 end
 
---- The pocket's opacity: filled slots at the resting setting, full under the mouse; empty ones only while you
--- hold something to drop, or hover the bar unlocked. Opacity only, so it's safe in a fight.
+--- The pocket's opacity: filled slots at the resting setting, rising while the mouse rests on the bar; empty ones
+-- only while you hold something to drop, or hover the bar unlocked. Opacity only, so it's safe in a fight.
+--- Whether the mouse is on the pocket bar.
+function ns.PocketOver() return pocketHover end
+
 function ns.PocketAlpha()
     local holding = GetCursorInfo() ~= nil
     for _, b in ipairs(pocket) do
         local a
-        if b.filled then a = (pocketHover or holding) and 1 or ns.Op(ns.PocketRest())
+        if b.filled then a = holding and 1 or ns.DwellAlpha("pocket", ns.Op(ns.PocketRest()))
         else a = (holding or (pocketHover and not ns.FanLocked())) and 0.6 or 0 end
         b:SetAlpha(a)
     end
 end
 
---- The moon at its resting opacity (after the panel moves its slider).
+--- The moon's opacity with the fan shut: its resting opacity, raised by dwelling (it settles after the fan closes).
 function ns.FanAlpha()
-    if not fan:IsShown() and not fanMoon:IsMouseOver() then fanMoon:SetAlpha(ns.FanRest()) end
+    if not fan:IsShown() then fanMoon:SetAlpha(ns.DwellAlpha("fan", ns.FanRest())) end
 end
+--- Whether the fan's moon is held full: the fan open.
+function ns.FanOpen() return fan:IsShown() end
+--- The fan's moon, for the dwell step.
+ns.fanMoon = fanMoon
 end
 
 -- In a fight nothing may move secure buttons but a secure snippet: the state driver places the ring there.
@@ -3342,21 +3421,100 @@ end
 
 function Wildring_Toggle() ns.Set(char.off) end
 
--- The XP bar: faint at rest, full while the mouse is over it, eased so it doesn't blink. Off puts it back to full.
+-- The XP bar: faint at rest, rising while the mouse rests on it (ns.DwellStep). Off puts it back to full.
+-- This frame also moves the other faded parts' dwell, the bellflower's glow-up, the XP bar's glint and the
+-- bellflower's sparkle: all of them run only while the ring is on.
 local xpFader = CreateFrame("Frame")
 xpFader:Hide()
-xpFader.elapsed = 0
-xpFader:SetScript("OnUpdate", function(self, dt)
-    for _, name in ipairs(ns.FADED) do
-        local f = _G[name]
-        if f and f.SetAlpha and (name ~= "MinimapCluster" or char.minimap) then
-            local rest = name == "MinimapCluster" and (char.mapAlpha or 0.6) or XP_REST
-            local want = (f.IsMouseOver and f:IsMouseOver()) and 1 or rest
-            local now = f:GetAlpha()
-            f:SetAlpha(now + math.max(-dt * 3, math.min(dt * 3, want - now)))
+do
+    -- The XP bar's glint (12 Dec, Luke: "I don't want the xp bar to be easier to see but I do want the user to know
+    -- it's there to mouse over"): about once a minute, out of a fight, a small light slides along the bar. Its own
+    -- frame, so the bar's faintness doesn't dim it; the bar itself stays at XP_REST.
+    local glint = CreateFrame("Frame", "WildringGlint", UIParent)
+    glint:SetFrameStrata("HIGH")
+    glint:EnableMouse(false)
+    glint:SetSize(48, 24)
+    glint.tex = Tex(glint, "glow", "OVERLAY")
+    glint.tex:SetAllPoints()
+    glint.tex:SetBlendMode("ADD")
+    glint.tex:SetVertexColor(1, 0.9, 0.6)
+    glint:Hide()
+    ns.glint = glint
+    local glintWait, sparkWait = 0, 0
+
+    --- The bar the glint runs along: the first XP bar on screen, or nil.
+    local function GlintBar()
+        for _, name in ipairs(XPBARS) do
+            local f = _G[name]
+            if f and f.IsVisible and f:IsVisible() and (f:GetWidth() or 0) > 0 then return f end
         end
     end
-end)
+
+    xpFader:SetScript("OnUpdate", function(self, dt)
+        local D = ns.DWELL
+        ns.RevealStep(dt)
+        for _, name in ipairs(ns.FADED) do
+            local f = _G[name]
+            if f and f.SetAlpha and (name ~= "MinimapCluster" or char.minimap) then
+                local rest = name == "MinimapCluster" and (char.mapAlpha or 0.6) or XP_REST
+                ns.DwellStep(name, f.IsMouseOver and f:IsMouseOver(), dt)
+                f:SetAlpha(ns.DwellAlpha(name, rest))
+            end
+        end
+        ns.DwellStep("cog", moon:IsMouseOver(), dt, tokens:IsShown())
+        ns.CogAlpha()
+        ns.DwellStep("fan", ns.fanMoon:IsMouseOver(), dt, ns.FanOpen())
+        ns.FanAlpha()
+        ns.DwellStep("pocket", ns.PocketOver(), dt)
+        ns.PocketAlpha()
+
+        -- the glint: waits a minute, then slides left to right, fading in and out
+        if glint.t then
+            glint.t = glint.t + dt
+            local bar, p = GlintBar(), glint.t / D.glintTime
+            if p >= 1 or not bar then
+                glint.t = nil
+                glint:Hide()
+            else
+                glint:ClearAllPoints()
+                glint:SetPoint("CENTER", bar, "LEFT", bar:GetWidth() * p, 0)
+                glint:SetAlpha(math.sin(math.pi * p) * 0.8)
+            end
+        else
+            glintWait = glintWait + dt
+            if glintWait >= D.glintEvery then
+                glintWait = 0
+                local bar = GlintBar()
+                if bar and not InCombatLockdown() and not bar:IsMouseOver() then
+                    glint.t = 0
+                    glint:SetAlpha(0)
+                    glint:Show()
+                end
+            end
+        end
+
+        -- the bellflower's sparkle: once a minute, out of a fight, until it's been touched this login
+        local bell = ns.bell
+        if ns.sparkT then
+            ns.sparkT = ns.sparkT + dt
+            local p = ns.sparkT / D.sparkTime
+            if p >= 1 then
+                ns.sparkT = nil
+                bell.spark:SetAlpha(0)
+            else
+                local w = bell:GetWidth() or 0
+                bell.spark:SetSize(w * (1.2 + 0.5 * p), w * (1.2 + 0.5 * p))
+                bell.spark:SetAlpha(math.sin(math.pi * p))
+            end
+        elseif not ns.bellTouched then
+            sparkWait = sparkWait + dt
+            if sparkWait >= D.sparkEvery then
+                sparkWait = 0
+                if bell:IsShown() and not InCombatLockdown() then ns.sparkT = 0 end
+            end
+        end
+    end)
+end
 function ns.XpFade(on)
     xpFader:SetShown(on)
     if not on then
