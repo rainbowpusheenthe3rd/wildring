@@ -3688,14 +3688,14 @@ function ns.TogglePanel()
             char.minimap = v
             ns.Minimap()
         end)
+        panel.mapSlider = Slider("Minimap at rest", 0.2, 1, function() return char.mapAlpha or 0.6 end,
+            function(v) char.mapAlpha = v end)
         panel.blizzBar = Toggle("Blizzard's first action bar", function() return char.blizzBar end, function(v)
             ns.SetBlizzBar(v)
         end)
         panel.blizzBar2 = Toggle("Blizzard's second action bar", function() return char.blizzBar2 end, function(v)
             ns.SetBlizzBar(v, 2)
         end)
-        panel.mapSlider = Slider("Minimap at rest", 0.2, 1, function() return char.mapAlpha or 0.6 end,
-            function(v) char.mapAlpha = v end)
         -- the lining under a lace look: a click steps Full, Blend, Fades in a fight, Off (2 Dec)
         do
             local b = CreateFrame("Button", nil, panel)
