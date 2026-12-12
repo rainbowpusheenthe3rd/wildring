@@ -75,6 +75,28 @@ for _, s in pairs(SKINS) do
         s.files.branch = s.dir
     end
 end
+-- An orc mage's looks (12 Dec 2026, Luke: "Wildring (orc mage)"), one a talent tree, agreed in chat: Fire is blackened
+-- iron and leather stitched with embers, Frost frost-rimed wolf hide and bone, Arcane carved bone with violet
+-- war-paint runes. tools/mage_art.py draws them; each wears the priest looks' files, from its own folder. autumn: a
+-- buff's medallion from fresh to spent, ending in ash.
+do  -- a block, so these names don't count towards the file's 200 locals
+local MAGE_LOOKS = {
+    fire = { label = "Fire: iron, leather and embers",
+             autumn = { { 1.00, { 1.00, 0.72, 0.30 } }, { 0.50, { 0.95, 0.40, 0.10 } }, { 0.15, { 0.50, 0.16, 0.06 } },
+                        { 0.00, { 0.30, 0.28, 0.27 } } } },
+    frost = { label = "Frost: wolf hide, bone and rime",
+              autumn = { { 1.00, { 0.92, 0.97, 1.00 } }, { 0.50, { 0.62, 0.80, 0.98 } }, { 0.15, { 0.36, 0.46, 0.60 } },
+                         { 0.00, { 0.24, 0.27, 0.32 } } } },
+    arcane = { label = "Arcane: bone and violet runes",
+               autumn = { { 1.00, { 0.90, 0.78, 1.00 } }, { 0.50, { 0.66, 0.40, 0.96 } }, { 0.15, { 0.36, 0.16, 0.56 } },
+                          { 0.00, { 0.22, 0.16, 0.28 } } } },
+}
+for name, l in pairs(MAGE_LOOKS) do
+    SKINS[name] = { name = name, dir = "mage_" .. name .. "\\", label = l.label, branch = 2.5, band = -0.05,
+                    autumn = l.autumn, mage = true, files = {} }
+    for _, f in ipairs(PRIEST_FILES) do SKINS[name].files[f] = SKINS[name].dir end
+end
+end
 ns.SKINS = SKINS
 local skin                    -- the skin in force, or nil for the druid's own art
 
@@ -293,6 +315,18 @@ ns.FLOWERS, ns.LEAVES, ns.THORN = FLOWERS, LEAVES, THORN
 -- other classes' buffs, put in place of the druid's at login (ns.ApplyClass). The priest's long buffs are roses on
 -- the branch and its short ones flowers by the spells (spell ids: warcraft.wiki.gg's Classic links, 1 Dec 2026).
 local CLASS_AURAS = {
+    -- 12 Dec 2026, from Wowhead's Forever spell pages: Arcane Intellect lasts an hour on Forever. A mage wears one
+    -- armour at a time, so the three are one leaf (alts). The flowers are matched by name, Forever's own procs among
+    -- them (Hot Streak, Fingers of Frost, Missile Barrage); a tree's flowers share a place, as one tree's come at once.
+    MAGE = {
+        flowers = { ["Clearcasting"] = { "flower_clearcasting", 188 }, ["Presence of Mind"] = { "flower_presence_of_mind", 170 },
+                    ["Arcane Power"] = { "flower_arcane_power", 352 }, ["Missile Barrage"] = { "flower_missile_barrage", 206 },
+                    ["Combustion"] = { "flower_combustion", 352 }, ["Hot Streak"] = { "flower_hot_streak", 170 },
+                    ["Fingers of Frost"] = { "flower_fingers_of_frost", 206 }, ["Ice Block"] = { "flower_ice_block", 334 } },
+        leaves = { { "Arcane Intellect", 1459, 72, alt = "Arcane Brilliance" },
+                   { "Frost Armor", 168, 62, alts = { ["Ice Armor"] = true, ["Mage Armor"] = true } },
+                   { "Dampen Magic", 604, 52, alts = { ["Amplify Magic"] = true } } },
+    },
     PRIEST = {
         flowers = { ["Inner Focus"] = { "flower_inner_focus", 170 }, ["Spirit Tap"] = { "flower_spirit_tap", 188 },
                     ["Power Infusion"] = { "flower_power_infusion", 352 } },
@@ -2588,6 +2622,7 @@ ns.GlideTo = GlideTo
 -- Shadowform first, then the talent tree with the most points (the game's order: Discipline, Holy, Shadow). A
 -- priest with no points yet wears Holy's white.
 local TREE_SKIN = { "discipline", "holy", "shadow" }
+ns.MAGE_TREES = { "arcane", "fire", "frost" }   -- a mage's trees in the game's order; Fire before any points
 
 --- Points spent in one talent tree, whichever shape this client's GetTalentTabInfo returns.
 -- Args:
@@ -2606,7 +2641,16 @@ end
 function ns.ChooseSkin()
     local pick = char and char.look
     if pick and SKINS[pick] then return SKINS[pick] end            -- fixed by hand: any class may try one on
-    if not (UnitClass and select(2, UnitClass("player")) == "PRIEST") then return nil end
+    local class = UnitClass and select(2, UnitClass("player"))
+    if class == "MAGE" then
+        local best, at = 0, 2
+        for i = 1, 3 do
+            local p = TreePoints(i)
+            if p > best then best, at = p, i end
+        end
+        return SKINS[ns.MAGE_TREES[at]]
+    end
+    if class ~= "PRIEST" then return nil end
     if ((GetShapeshiftForm and GetShapeshiftForm()) or 0) > 0 then return SKINS.shadow end  -- a priest's one form
     local best, at = 0, 2
     for i = 1, 3 do
@@ -2621,7 +2665,8 @@ end
 --   moment: "close" (a fight starts, or you take on this look) or "open" (the calm after).
 local function SkinSound(moment)
     if not skin or (char and char.sound == false) or not PlaySoundFile then return end
-    pcall(PlaySoundFile, ("%spriest_%s_%s.ogg"):format(SOUND, skin.like or skin.name, moment), "SFX")
+    pcall(PlaySoundFile, ("%s%s_%s_%s.ogg"):format(SOUND, skin.mage and "mage" or "priest", skin.like or skin.name,
+        moment), "SFX")
 end
 ns.SkinSound = SkinSound
 
@@ -2728,7 +2773,7 @@ function ns.ReadAuras()
         local name = a.name
         if FLOWERS[name] then flowerOf[name] = a return end
         for _, l in ipairs(LEAVES) do
-            if name == l[1] or name == l.alt then leafOf[l[1]] = a return end
+            if name == l[1] or name == l.alt or (l.alts and l.alts[name]) then leafOf[l[1]] = a return end
         end
         other[#other + 1] = a
     end, true)

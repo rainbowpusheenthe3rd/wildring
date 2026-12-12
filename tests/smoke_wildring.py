@@ -1274,6 +1274,32 @@ def main():
     G.SlashCmdList.WILDRING("look auto")
     assert ns.skin.name == "shadow" and G.WildringChar.look is None, "auto again"
 
+    # the orc mage (12 Dec 2026): its buffs and procs, one armour leaf for three armours, a look per talent tree
+    lua.execute("""
+      function UnitClass() return "Mage", "MAGE" end
+      tabs, form = { 0, 0, 0 }, 0
+    """)
+    ns.ApplyClass("MAGE")
+    assert ns.LEAVES[1][1] == "Arcane Intellect" and ns.LEAVES[2].alts["Mage Armor"], "the mage's long buffs"
+    assert ns.FLOWERS["Hot Streak"] and ns.FLOWERS["Inner Focus"] is None, "the mage's procs, not the priest's"
+    fire(E, "CHARACTER_POINTS_CHANGED")
+    assert ns.skin.name == "fire" and ns.Art("branch").endswith("mage_fire\\branch"), ns.Art("branch")
+    lua.execute("tabs = { 0, 2, 9 }")
+    fire(E, "CHARACTER_POINTS_CHANGED")
+    assert ns.skin.name == "frost", "most points in Frost"
+    assert lua.eval("played[#played]").endswith("mage_frost_close.ogg"), lua.eval("played[#played]")
+    lua.execute("tabs = { 12, 2, 9 }")
+    fire(E, "CHARACTER_POINTS_CHANGED")
+    assert ns.skin.name == "arcane" and ns.Art("leaf_open_w").endswith("mage_arcane\\leaf_open_w")
+    lua.execute("""
+      function UnitClass() return "Priest", "PRIEST" end
+      tabs = { 0, 5, 21 }
+    """)
+    ns.ApplyClass("PRIEST")
+    fire(E, "CHARACTER_POINTS_CHANGED")
+    assert ns.skin.name == "shadow", "back to the priest for the checks after"
+    print("the orc mage: its buffs and procs, and a look per talent tree")
+
     # the lining under lace (2 Dec): a band beneath Shadow's cloth at the cloth's opacity, blended to half, fading in
     # a fight, or off; a look without lace has none
     def tex_ending(suffix):

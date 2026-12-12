@@ -335,7 +335,7 @@ def ring(strip, spec, name):
         for rr, a in ((RING - half - 14, 90), (RING - half - 17, 40)):
             d.ellipse((c - rr, c - rr, c + rr, c + rr), outline=(235, 238, 248, a), width=2)
         im = glow_under(im, s["glow"], 5, 0.45)
-    else:                                                            # ordered rays of white light, outward
+    elif kind == "holy":                                             # ordered rays of white light, outward
         rays = Image.new("RGBA", (N, N), (0, 0, 0, 0))
         rd = ImageDraw.Draw(rays)
         for k in range(48):
