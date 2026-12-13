@@ -88,7 +88,7 @@ local function region(name)
   function r:GetParent() return self.parent end
   function r:SetScript(k, fn) self.scripts[k] = fn end
   function r:HookScript(k, fn) self.scripts["hook" .. k] = fn end
-  function r:CreateTexture() local x = region() textures[#textures + 1] = x return x end
+  function r:CreateTexture() local x = region() x.parent = self textures[#textures + 1] = x return x end
   function r:CreateMaskTexture() return region() end
   function r:CreateFontString() local x = region() function x:SetText(v) self.text = v end function x:GetText() return self.text end function x:SetFormattedText(f, ...) self.text = f:format(...) end return x end
   function r:SetFrameLevel(l) self.level = l end
@@ -1630,6 +1630,9 @@ def main():
             peak = max(peak, m.alpha)
             assert m.alpha <= 0.5 + 1e-9, "half strength at most"
     assert most >= 3 and len(bell.motes) <= 8 and peak > 0.3, (most, len(bell.motes), peak)
+    assert lua.eval("function(b) for _, m in ipairs(b.motes) do if m.parent ~= b.pollen then return false end end return true end")(bell), "the pollen isn't dimmed by the bell's own faintness"
+    assert bell.pollen.shown, "the pollen layer shows with the bell"
+    ring_rest = ns.Op(0.3)
     cog = G.WildringMoon
     G.WildringTokens.shown, cog.over = False, False
     tick(20)
@@ -1640,6 +1643,7 @@ def main():
     assert 0.4 < cog.alpha < 0.8 and 0.4 < xp.alpha < 0.8 and 0.5 < bar1.alpha < 0.9, (cog.alpha, xp.alpha, bar1.alpha)
     tick(40)                                   # 3 s: held full
     assert cog.alpha == 1 and xp.alpha == 1 and bar1.alpha == 1, (cog.alpha, xp.alpha, bar1.alpha)
+    assert ring_rest < 1 and ns.Op(0.3) == 1, "the ring itself glows up too"
     tick(60)                                   # 6 s: back down
     assert abs(cog.alpha - 0.2) < 1e-6 and abs(xp.alpha - 0.2) < 1e-6 and abs(bar1.alpha - 0.4) < 1e-6
     for _ in range(400):

@@ -1344,6 +1344,12 @@ bell:SetScript("OnUpdate", function(self, dt)                -- a slow glow, abo
     self.halo:SetAlpha(0.55 + 0.3 * math.sin(self.phase * 0.9))
 end)
 bell.motes = {}                                          -- the pollen that asks to be touched (ns.Pollen)
+-- its own layer over the bell: as the bell's children the motes took the bell's resting faintness too (13 Dec, Luke:
+-- "it doesn't do the sparkle"), so at rest they showed at a fraction of the half strength asked for
+bell.pollen = CreateFrame("Frame", nil, UIParent)
+bell.pollen:SetFrameStrata("HIGH")
+bell.pollen:EnableMouse(false)
+bell.pollen:SetAllPoints(bell)
 -- The first touch each login glows everything faded up and back (12 Dec, Luke: "every minute do a little sparkle
 -- that entices you to mouse over it and thereafter slowly glow up everything and do this once per login").
 bell:HookScript("OnEnter", function()
@@ -2592,8 +2598,9 @@ end
 -- time (28 Nov: capping each part on its own left the ring vivid only under the mouse).
 local function Op(a)
     local o = opNow
-    if o <= 1 then return a * o end
-    return a + (1 - a) * math.min(1, o - 1)
+    local v = o <= 1 and a * o or a + (1 - a) * math.min(1, o - 1)
+    local k = ns.reveal and ns.reveal.k or 0               -- the bellflower's glow-up lifts the ring too
+    return v + (1 - v) * k
 end
 ns.Op = Op
 
@@ -3567,7 +3574,9 @@ do
 
     xpFader:SetScript("OnUpdate", function(self, dt)
         local D = ns.DWELL
+        local was = ns.reveal.k
         ns.RevealStep(dt)
+        if ns.reveal.k > 0 or was > 0 then pcall(ns.Refresh) end
         for _, name in ipairs(ns.FADED) do
             local f = _G[name]
             if f and f.SetAlpha and (name ~= "MinimapCluster" or char.minimap) then
@@ -3666,6 +3675,7 @@ function ns.Pollen(dt)
             end
         end
     end
+    bell.pollen:SetShown(bell:IsShown())
     if ns.bellTouched or not bell:IsShown() or InCombatLockdown() then return end
     ns.pollenWait = (ns.pollenWait or 0) + dt
     if ns.pollenWait < D.glitterEvery then return end
@@ -3673,7 +3683,7 @@ function ns.Pollen(dt)
     local free
     for _, m in ipairs(bell.motes) do if not m.t then free = m break end end
     if not free and #bell.motes < D.glitterMax then
-        free = Tex(bell, "glow", "OVERLAY")
+        free = Tex(bell.pollen, "glow", "OVERLAY")
         free:SetBlendMode("ADD")
         bell.motes[#bell.motes + 1] = free
     end
@@ -3681,7 +3691,7 @@ function ns.Pollen(dt)
     local w = bell:GetWidth() or 20
     local r = math.random()
     free:SetVertexColor(1, 0.92 - 0.12 * r, 0.55 + 0.4 * r)      -- pollen gold to fae pale green
-    local size = (0.12 + 0.1 * math.random()) * w
+    local size = (0.22 + 0.16 * math.random()) * w
     free:SetSize(size, size)
     free.dx = (math.random() - 0.5) * w * 0.8
     free.t = 0

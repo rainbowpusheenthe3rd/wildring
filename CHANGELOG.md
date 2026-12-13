@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The bellflower's pollen now shows at the half strength asked for: it was drawn inside the bell, which rests faint, so at rest it came out at a fraction of that and was hard to see. The motes are a little bigger too. The glow-up now lifts the ring itself (its spells, branch, sprigs and bells), not just the bars, the XP bar, the minimap and the cog.
+
 - `/wildring fill` puts a mage's utility set on your own bars 1 and 2 and brings both out: low ranks of Fireball, Frostbolt and Polymorph, Blood Fury, Arcane Intellect, the armours, conjuring, Evocation and the Hearthstone on bar 1; teleports, portals and the other buffs on bar 2. Each spell has a fixed place, only empty places are filled, and a spell you don't know yet leaves its place for later.
 
 - Blizzard's bars 1 and 2, when you bring them out, rest faint ("Blizzard bars at rest" in the bellflower's settings, 40% to start) and come up to full while the mouse rests on them, like the other faded parts. Only their opacity changes, never their place; they're full while Edit Mode is open. The bellflower's glow-up brings them up too.
