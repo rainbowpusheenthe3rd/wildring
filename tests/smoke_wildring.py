@@ -1712,8 +1712,31 @@ def main():
     lua.execute("combat = false for s = 25, 36 do slots[s] = 2912 end for s = 49, 60 do slots[s] = 2912 end")
     assert ns.MoveBars() == 0 and slots[1] == 5176 and not char.barsMoved and not ns.OwnBar(1)
     assert "no empty slot" in G.printed[len(G.printed)]
+    # /wildring fill: a mage's own bars get the utility set in fixed places, empty slots only, both bars out
+    lua.execute("""
+      Reset() function UnitClass() return "Mage", "MAGE" end
+      WildringChar.barsMoved = 1 WildringChar.blizzBar, WildringChar.blizzBar2 = nil, nil
+      function PickupItem() cursor = nil end
+      slots[5] = 8936                                    -- your own spell where Arcane Intellect would go
+    """)
+    lua.eval("function(ns) ns.Book = function() return {"
+             " ['Fireball'] = { top = 2, ids = { [1] = 133, [2] = 143 } },"
+             " ['Frost Armor'] = { top = 0, ids = { [0] = 168 } },"
+             " ['Arcane Intellect'] = { top = 0, ids = { [0] = 1459 } },"
+             " ['Conjure Water'] = { top = 0, ids = { [0] = 5504 } } } end end")(ns)
+    lua.execute("combat = true")
+    assert ns.FillOwn() == 0 and G.slots[1] is None, "not in a fight"
+    lua.execute("combat = false")
+    assert ns.FillOwn() == 3, "Fireball 1, Frost Armor, Conjure Water; Arcane Intellect's place is taken, so it waits"
+    assert G.slots[1] == 133, "Fireball's lowest rank"
+    assert G.slots[5] == 8936, "a taken slot is never overwritten"
+    assert G.slots[6] == 168 and G.slots[9] == 5504
+    assert G.WildringChar.blizzBar and G.WildringChar.blizzBar2, "both bars out"
+    assert ns.FillOwn() == 0, "already there: nothing placed twice"
+    ns.Book = real_book
     lua.execute("Reset()")
-    print("bars 1 and 2 are yours: the ring's spells and keys move to bars 3 and 4 once; a druid keeps bar 1")
+    print("bars 1 and 2 are yours: the ring's spells and keys move to bars 3 and 4 once; a druid keeps bar 1; "
+          "/wildring fill puts a mage's utility set on them, empty slots only")
 
 
 if __name__ == "__main__":

@@ -4739,6 +4739,66 @@ do
     }
     ns.SETS = SETS
 
+    -- What goes on your own bars 1 and 2 when you ask (13 Dec: Luke, "give him both 1 and 2 action bars and fill
+    -- with spells as appropriate"): the rare utility the ring doesn't need keys for. A fixed place per spell, so
+    -- the layout is the same on every character of the class; a spell not known yet leaves its place empty for
+    -- later. { name, rank } is that rank (a cheap low rank); "item:N" is an item from the bags.
+    ns.OWN_SETS = {
+        MAGE = {
+            { { "Fireball", 1 }, { "Frostbolt", 1 }, { "Polymorph", 1 }, "Blood Fury", "Arcane Intellect",
+              "Frost Armor", "Ice Armor", "Mage Armor", "Conjure Water", "Conjure Food", "Evocation", "item:6948" },
+            { "Teleport: Orgrimmar", "Teleport: Undercity", "Teleport: Thunder Bluff", "Portal: Orgrimmar",
+              "Portal: Undercity", "Portal: Thunder Bluff", "Slow Fall", "Remove Lesser Curse", "Dampen Magic",
+              "Amplify Magic", "Detect Magic", "Arcane Brilliance" },
+        },
+    }
+
+    --- Fills your own bars 1 and 2 from the class's OWN_SETS and brings both bars out. Only into an empty slot,
+    -- only a spell that isn't on that bar yet, never in a fight; nothing is replaced. Returns how many it placed.
+    function ns.FillOwn()
+        if InCombatLockdown() then Say("after this fight") return 0 end
+        local class = select(2, UnitClass("player"))
+        local set = ns.OWN_SETS[class]
+        if not set then Say(("no set for %s yet"):format(class and class:lower() or "your class")) return 0 end
+        local book, placed = ns.Book(), 0
+        for bi = 1, 2 do
+            if ns.OwnBar(bi) then
+                local slots = {}
+                for n = 1, 12 do
+                    local d = _G[BARS[bi][1] .. n]
+                    slots[n] = bi == 1 and n or (d and d.action) or (60 + n)
+                end
+                for n, what in ipairs(set[bi]) do
+                    local slot = slots[n]
+                    local item = type(what) == "string" and tonumber(what:match("^item:(%d+)$"))
+                    local name = type(what) == "table" and what[1] or what
+                    local rank = type(what) == "table" and what[2] or nil
+                    local bk = not item and book[name]
+                    local id = bk and (rank and bk.ids[rank] or bk.ids[bk.top or 0] or select(2, next(bk.ids)))
+                    local present = false
+                    if not item then
+                        for _, s2 in ipairs(slots) do
+                            if Filled(s2) and ActionSpell(s2) == name then present = true break end
+                        end
+                    end
+                    if (id or item) and not present and not Filled(slot) then
+                        ClearCursor()
+                        if item then (C_Item and C_Item.PickupItem or PickupItem)(item) else Pick(id) end
+                        if GetCursorInfo() then
+                            PlaceAction(slot)
+                            placed = placed + 1
+                            ns.NoteUndo({ placed = slot, name = name })
+                        end
+                        ClearCursor()
+                    end
+                end
+            end
+        end
+        ns.SetBlizzBar(true, 1)
+        ns.SetBlizzBar(true, 2)
+        return placed
+    end
+
     --- The slots you can see alongside a page: its own 12 and the two bottom bars, which don't page.
     local function Seen(page)
         local s = {}
@@ -5114,6 +5174,12 @@ SlashCmdList.WILDRING = function(msg)
             print(("|cffa8d39fWildring|r: Blizzard's %s action bar %s"):format(which == 2 and "second" or "first",
                 char[key] and "out" or "tucked away"))
         end
+    elseif msg == "fill" then
+        if not (ns.OwnBar(1) or ns.OwnBar(2)) then
+            print("|cffa8d39fWildring|r: bars 1 and 2 are still the ring's; /reload first") return
+        end
+        local n = ns.FillOwn()
+        print(("|cffa8d39fWildring|r: %d on bars 1 and 2, both out now"):format(n))
     elseif msg == "bars" then
         if ns.CycleBlizzBars() then
             print("|cffa8d39fWildring|r: Blizzard's action bars out: " .. (char.blizzBar2 and "first and second"
@@ -5154,7 +5220,7 @@ SlashCmdList.WILDRING = function(msg)
         end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | bar2 | bars | minimap | relayout | look | sound")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | bar2 | bars | fill | minimap | relayout | look | sound")
     end
 end
 

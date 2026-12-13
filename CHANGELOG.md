@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `/wildring fill` puts a mage's utility set on your own bars 1 and 2 and brings both out: low ranks of Fireball, Frostbolt and Polymorph, Blood Fury, Arcane Intellect, the armours, conjuring, Evocation and the Hearthstone on bar 1; teleports, portals and the other buffs on bar 2. Each spell has a fixed place, only empty places are filled, and a spell you don't know yet leaves its place for later.
+
 - Blizzard's bars 1 and 2, when you bring them out, rest faint ("Blizzard bars at rest" in the bellflower's settings, 40% to start) and come up to full while the mouse rests on them, like the other faded parts. Only their opacity changes, never their place; they're full while Edit Mode is open. The bellflower's glow-up brings them up too.
 - A click on the moon closes its fan, and another click opens it again (it still opens on hover). Right-click still locks the icons.
 - Bars 1 and 2 are yours: once per character, the ring's spells and keys move to bars 3 and 4 (each key with its spell, a taken slot never overwritten), and the ring stops reading bars 1 and 2. Fill them with what you like and show them with `/wildring bar` and `bar2`. A druid, warrior or rogue keeps bar 1 on the ring, because the game turns it over with the form or stance. If there's no empty slot to move a spell to, nothing moves and chat says so.
