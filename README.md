@@ -53,11 +53,11 @@ designs. Early and changing quickly.
   your bags are open, the bag slots come back so you can put a new bag in.
 - **The minimap when you want it:** a switch in the bellflower's settings, on for herbing and mining; it rests
   translucent (its own slider) and comes up full under the mouse.
-- **Blizzard's first two action bars when you want them:** the cog's action-bar token, a switch for each in the bellflower's settings, or `/wildring bar` and `/wildring bar2`;
+- **Blizzard's first two action bars when you want them:** the cog's action-bar token, a switch for each in the bellflower's settings, or `/wildring bar` and `/wildring bar2`. They rest faint ("Blizzard bars at rest" in the settings) and come up while the mouse rests on them; place them in Edit Mode;
 - **Bars 1 and 2 are yours to fill:** the ring takes its spells and keys from bars 3 and 4 (moved there once, keys and all), so what you put on bars 1 and 2, lower ranks, portals, whatever you like, stays off the ring. A druid, warrior or rogue keeps bar 1 on the ring, because it turns over with the form or stance;
   they come back beside the ring, dressed by Homeland if you have it.
 - **The XP bar stays**, faint until the mouse rests on it; a small glint runs along it about once a minute to show where it is.
-- **Faded parts come up when the mouse rests on them**, not as it passes; the first time you point at the bellflower each login, everything faded glows up for a moment so you can see where it all is.
+- **Faded parts come up when the mouse rests on them**, not as it passes; the bellflower sheds a little pollen until you first point at it each login, and then everything faded, Blizzard's bars included, glows up for a moment so you can see where it all is.
 - **A priest wears its spec.** Shadow is black silk lace at the edge of madness, Discipline a thin grey cotton band
   with a shield line, Holy white satin and embroidered roses with ordered rays of light. Shadowform always wears the
   lace. Buffs are roses that close and turn to crimson thread; each look has its own sound as the ring closes and

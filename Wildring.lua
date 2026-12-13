@@ -151,7 +151,11 @@ ns.DWELL = {
     delay = 0.3, rise = 1.5, fall = 0.5,                    -- the wait under the mouse, the climb to full, the settle
     revealRise = 2, revealHold = 2, revealFall = 2,         -- the bellflower's glow-up of everything faded
     glintEvery = 60, glintTime = 1.2,                       -- the XP bar's glint: how often, how long it takes
-    sparkEvery = 60, sparkTime = 1.2,                       -- the bellflower's sparkle, until you've touched it
+    -- the bellflower's pollen, from login until you first point at it (13 Dec, Luke: "On login it should drop 50%
+    -- pollen-fae-sparkle glitters until you do a hover"): a mote every glitterEvery seconds, each drifting down
+    -- glitterDrop pixels over glitterLife seconds at up to glitterAlpha, at most glitterMax at once
+    glitterEvery = 0.35, glitterLife = 2.4, glitterAlpha = 0.5, glitterDrop = 40, glitterMax = 8,
+    barRest = 0.4,                                          -- Blizzard's bars 1 and 2 at rest, until set per character
 }
 ns.dwell = {}                       -- part -> { over = seconds under the mouse, k = 0 at rest .. 1 full }
 ns.reveal = { k = 0 }               -- the glow-up: t counts through it while it plays, k how far up it is
@@ -1339,19 +1343,14 @@ bell:SetScript("OnUpdate", function(self, dt)                -- a slow glow, abo
     self.phase = (self.phase or 0) + dt
     self.halo:SetAlpha(0.55 + 0.3 * math.sin(self.phase * 0.9))
 end)
-bell.spark = Tex(bell, "bell_glow", "OVERLAY")            -- the sparkle that asks to be touched
-bell.spark:SetPoint("CENTER")
-bell.spark:SetBlendMode("ADD")
-bell.spark:SetVertexColor(0.85, 1, 0.95)
-bell.spark:SetAlpha(0)
+bell.motes = {}                                          -- the pollen that asks to be touched (ns.Pollen)
 -- The first touch each login glows everything faded up and back (12 Dec, Luke: "every minute do a little sparkle
 -- that entices you to mouse over it and thereafter slowly glow up everything and do this once per login").
 bell:HookScript("OnEnter", function()
     if ns.bellTouched then return end
     ns.bellTouched = true
     ns.reveal.t = 0
-    ns.sparkT = nil
-    bell.spark:SetAlpha(0)
+    for _, m in ipairs(bell.motes) do m.t = nil m:Hide() end
 end)
 bell:Hide()
 ns.bell = bell
@@ -3303,6 +3302,7 @@ local function Park(on)
             if on and not (char and ((char.blizzBar and BLIZZ_BARS[1][name]) or (char.blizzBar2 and BLIZZ_BARS[2][name]))) then
                 if not originals[f] then originals[f] = f:GetParent() end
                 f:SetParent(parked)
+                if (BLIZZ_BARS[1][name] or BLIZZ_BARS[2][name]) and f.SetAlpha then f:SetAlpha(1) end  -- faded while out
             elseif originals[f] then
                 f:SetParent(originals[f])
                 originals[f] = nil
@@ -3555,7 +3555,7 @@ do
     glint.tex:SetVertexColor(1, 0.9, 0.6)
     glint:Hide()
     ns.glint = glint
-    local glintWait, sparkWait = 0, 0
+    local glintWait = 0
 
     --- The bar the glint runs along: the first XP bar on screen, or nil.
     local function GlintBar()
@@ -3582,6 +3582,7 @@ do
         ns.FanAlpha()
         ns.DwellStep("pocket", ns.PocketOver(), dt)
         ns.PocketAlpha()
+        ns.BlizzBarsAlpha(dt)
 
         -- the glint: waits a minute, then slides left to right, fading in and out
         if glint.t then
@@ -3608,33 +3609,84 @@ do
             end
         end
 
-        -- the bellflower's sparkle: once a minute, out of a fight, until it's been touched this login
-        local bell = ns.bell
-        if ns.sparkT then
-            ns.sparkT = ns.sparkT + dt
-            local p = ns.sparkT / D.sparkTime
-            if p >= 1 then
-                ns.sparkT = nil
-                bell.spark:SetAlpha(0)
-            else
-                local w = bell:GetWidth() or 0
-                bell.spark:SetSize(w * (1.2 + 0.5 * p), w * (1.2 + 0.5 * p))
-                bell.spark:SetAlpha(math.sin(math.pi * p))
-            end
-        elseif not ns.bellTouched then
-            sparkWait = sparkWait + dt
-            if sparkWait >= D.sparkEvery then
-                sparkWait = 0
-                if bell:IsShown() and not InCombatLockdown() then ns.sparkT = 0 end
-            end
-        end
+        ns.Pollen(dt)
     end)
 end
 function ns.XpFade(on)
     xpFader:SetShown(on)
     if not on then
         for _, name in ipairs(ns.FADED) do local f = _G[name] if f and f.SetAlpha then f:SetAlpha(1) end end
+        for _, f in pairs(ns.BlizzBarFrames()) do f:SetAlpha(1) end
     end
+end
+
+-- Blizzard's bars 1 and 2, when you bring them out, rest faint and come up while the mouse rests on them, like the
+-- other faded parts (13 Dec, Luke: "opacity control the Blizzard bars and bloom up to full on full hover-over ...
+-- lowered the opacity of what remains, where the UI owner can put it back as they like"). Only their opacity: never
+-- their place (moving them from an addon tainted Edit Mode, 12 Dec). Full while Edit Mode is open; full again when
+-- they're tucked away.
+--- The opacity of Blizzard's bars at rest (WildringChar.blizzAlpha).
+function ns.BlizzRest() return char and char.blizzAlpha or ns.DWELL.barRest end
+--- Blizzard's first and second bars that are out now: { [1] = frame, [2] = frame }.
+function ns.BlizzBarFrames()
+    local out = {}
+    if char and char.blizzBar then out[1] = _G.MainActionBar or _G.MainMenuBar end
+    if char and char.blizzBar2 then out[2] = _G.MultiBarBottomLeft end
+    return out
+end
+--- Moves the bars' dwell on by dt and sets their opacity.
+function ns.BlizzBarsAlpha(dt)
+    for i, f in pairs(ns.BlizzBarFrames()) do
+        if f.SetAlpha then
+            if ns.editing then
+                f:SetAlpha(1)
+            else
+                ns.DwellStep("blizzBar" .. i, f.IsMouseOver and f:IsMouseOver(), dt)
+                f:SetAlpha(ns.DwellAlpha("blizzBar" .. i, ns.Op(ns.BlizzRest())))
+            end
+        end
+    end
+end
+
+--- The bellflower's pollen: from login until you first point at it, soft motes drift down from it and fade, at
+--- half strength; none start in a fight. Pointing at it stops them for the session (and glows everything up).
+function ns.Pollen(dt)
+    local bell, D = ns.bell, ns.DWELL
+    for _, m in ipairs(bell.motes) do
+        if m.t then
+            m.t = m.t + dt
+            local p = m.t / D.glitterLife
+            if p >= 1 then
+                m.t = nil
+                m:Hide()
+            else
+                m:ClearAllPoints()
+                m:SetPoint("CENTER", bell, "CENTER", m.dx + 6 * math.sin(m.t * 2.5 + m.dx), -D.glitterDrop * p)
+                m:SetAlpha(D.glitterAlpha * math.sin(math.pi * p))
+            end
+        end
+    end
+    if ns.bellTouched or not bell:IsShown() or InCombatLockdown() then return end
+    ns.pollenWait = (ns.pollenWait or 0) + dt
+    if ns.pollenWait < D.glitterEvery then return end
+    ns.pollenWait = 0
+    local free
+    for _, m in ipairs(bell.motes) do if not m.t then free = m break end end
+    if not free and #bell.motes < D.glitterMax then
+        free = Tex(bell, "glow", "OVERLAY")
+        free:SetBlendMode("ADD")
+        bell.motes[#bell.motes + 1] = free
+    end
+    if not free then return end
+    local w = bell:GetWidth() or 20
+    local r = math.random()
+    free:SetVertexColor(1, 0.92 - 0.12 * r, 0.55 + 0.4 * r)      -- pollen gold to fae pale green
+    local size = (0.12 + 0.1 * math.random()) * w
+    free:SetSize(size, size)
+    free.dx = (math.random() - 0.5) * w * 0.8
+    free.t = 0
+    free:SetAlpha(0)
+    free:Show()
 end
 
 -- Blizzard's own buff and debuff frames, moved to just under you inside the ring. In combat this client refuses
@@ -3863,6 +3915,9 @@ function ns.TogglePanel()
         panel.pocketSlider = Slider("Pocket bar at rest", 0.05, 1, ns.PocketRest, function(v)
             char.pocketAlpha = v
             ns.PocketAlpha()
+        end)
+        panel.blizzSlider = Slider("Blizzard bars at rest", 0.05, 1, ns.BlizzRest, function(v)
+            char.blizzAlpha = v
         end)
         panel.lock = Toggle("Lock the cog, the moon and the pocket", ns.FanLocked, function() ns.ToggleLock() end)
         -- arrange mode: keys and spells, out of combat (28 Nov: "do need to be able to re-arrange keybinds")

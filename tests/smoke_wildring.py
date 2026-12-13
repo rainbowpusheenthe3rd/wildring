@@ -1582,37 +1582,74 @@ def main():
     lua.execute("combat = false")
     print("the XP bar's glint: about once a minute, out of a fight; the bar stays faint")
 
-    # the bellflower: a sparkle about once a minute until it's touched; the first touch glows up everything faded,
-    # once a login
+    # Blizzard's bars 1 and 2, when out: faint at rest, up by dwelling, full in Edit Mode, full again when tucked away
+    bar1 = G.MainActionBar
+    G.SlashCmdList.WILDRING("bar")
+    bar1.over = False
+    tick(20)
+    assert abs(bar1.alpha - 0.4) < 1e-6, ("faint at rest", bar1.alpha)
+    bar1.over = True
+    tick(5)
+    assert abs(bar1.alpha - 0.4) < 1e-6, "passing over: no change"
+    tick(40)
+    assert bar1.alpha == 1, ("resting on it: full", bar1.alpha)
+    bar1.over = False
+    tick(20)
+    assert abs(bar1.alpha - 0.4) < 1e-6, "and back"
+    G.WildringChar.blizzAlpha = 0.25
+    tick(2)
+    assert abs(bar1.alpha - 0.25) < 1e-6, "its own setting"
+    G.WildringChar.blizzAlpha = None
+    ns.editing = True
+    tick(2)
+    assert bar1.alpha == 1, "full while Edit Mode is open"
+    ns.editing = None
+    tick(2)
+    G.SlashCmdList.WILDRING("bar")
+    assert not G.WildringChar.blizzBar and bar1.alpha == 1, "tucked away: full again"
+    G.SlashCmdList.WILDRING("bar")
+    tick(20)
+    assert abs(bar1.alpha - 0.4) < 1e-6
+    print("Blizzard's bars: faint at rest, up by dwelling, full in Edit Mode, full again when tucked away")
+
+    # the bellflower: from login it sheds pollen at half strength until you point at it; the first touch stops it
+    # and glows up everything faded, the Blizzard bars too, once a login
     bell = G.WildringBell
     bell.shown = True
-    ns.bellTouched, ns.sparkT = None, None
-    sparks, was = 0, False
-    for _ in range(2500):                      # 125 s
+    ns.bellTouched = None
+    lua.execute("combat = true")
+    tick(60)                                   # the motes already falling finish; none start
+    assert not any(m.shown for m in bell.motes.values()), "no pollen starts in a fight"
+    lua.execute("combat = false")
+    peak, most = 0, 0
+    for _ in range(200):                       # 10 s
         tick(1)
-        on = bell.spark.alpha > 0
-        sparks += on and not was
-        was = on
-    assert sparks == 2, sparks
+        live = [m for m in bell.motes.values() if m.shown]
+        most = max(most, len(live))
+        for m in live:
+            peak = max(peak, m.alpha)
+            assert m.alpha <= 0.5 + 1e-9, "half strength at most"
+    assert most >= 3 and len(bell.motes) <= 8 and peak > 0.3, (most, len(bell.motes), peak)
     cog = G.WildringMoon
     G.WildringTokens.shown, cog.over = False, False
     tick(20)
     assert abs(cog.alpha - 0.2) < 1e-6 and abs(xp.alpha - 0.2) < 1e-6
     bell.scripts.hookOnEnter(bell)
-    assert ns.bellTouched and bell.spark.alpha == 0
+    assert ns.bellTouched and not any(m.shown for m in bell.motes.values()), "the first touch stops the pollen"
     tick(20)                                   # 1 s: half way up
-    assert 0.4 < cog.alpha < 0.8 and 0.4 < xp.alpha < 0.8, (cog.alpha, xp.alpha)
+    assert 0.4 < cog.alpha < 0.8 and 0.4 < xp.alpha < 0.8 and 0.5 < bar1.alpha < 0.9, (cog.alpha, xp.alpha, bar1.alpha)
     tick(40)                                   # 3 s: held full
-    assert cog.alpha == 1 and xp.alpha == 1, (cog.alpha, xp.alpha)
+    assert cog.alpha == 1 and xp.alpha == 1 and bar1.alpha == 1, (cog.alpha, xp.alpha, bar1.alpha)
     tick(60)                                   # 6 s: back down
-    assert abs(cog.alpha - 0.2) < 1e-6 and abs(xp.alpha - 0.2) < 1e-6, (cog.alpha, xp.alpha)
-    for _ in range(1300):
+    assert abs(cog.alpha - 0.2) < 1e-6 and abs(xp.alpha - 0.2) < 1e-6 and abs(bar1.alpha - 0.4) < 1e-6
+    for _ in range(400):
         tick(1)
-        assert bell.spark.alpha == 0, "no more sparkles once it's been touched"
+        assert not any(m.shown for m in bell.motes.values()), "no more pollen once it's been touched"
     bell.scripts.hookOnEnter(bell)
     tick(20)
     assert abs(cog.alpha - 0.2) < 1e-6, "the glow-up happens once a login"
-    print("the bellflower: sparkles about once a minute until touched; the first touch glows everything up, once")
+    G.SlashCmdList.WILDRING("bar")
+    print("the bellflower: pollen at half strength until touched; the first touch glows everything up, bars too, once")
 
     # bars 1 and 2 are yours: once per character the ring's spells and keys move to bars 3 and 4 (a druid keeps bar 1,
     # which pages with the form); a taken slot is never overwritten; with no room nothing moves off the ring
