@@ -1737,6 +1737,16 @@ def main():
     assert G.slots[6] == 168 and G.slots[9] == 5504
     assert G.WildringChar.blizzBar and G.WildringChar.blizzBar2, "both bars out"
     assert ns.FillOwn() == 0, "already there: nothing placed twice"
+    # the arrange tray lists lower ranks on no bar too, after the top rank; /wildring ranks switches them off and on
+    lua.eval("function(ns) ns.Book = function() return {"
+             " ['Frostbolt'] = { top = 3, ids = { [1] = 116, [2] = 205, [3] = 837 } } } end end")(ns)
+    t = [(e.name, e.rank) for e in ns.TrayContents()[0].values()]
+    assert t == [("Frostbolt", None), ("Frostbolt", 2), ("Frostbolt", 1)], t
+    G.SlashCmdList.WILDRING("ranks")
+    t = [(e.name, e.rank) for e in ns.TrayContents()[0].values()]
+    assert t == [("Frostbolt", None)] and G.WildringChar.trayRanks is False, t
+    G.SlashCmdList.WILDRING("ranks")
+    assert len(ns.TrayContents()[0]) == 3, "back on"
     ns.Book = real_book
     lua.execute("Reset()")
     print("bars 1 and 2 are yours: the ring's spells and keys move to bars 3 and 4 once; a druid keeps bar 1; "

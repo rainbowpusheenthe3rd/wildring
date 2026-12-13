@@ -4964,12 +4964,17 @@ do
     local SKIP = { Attack = true, ["Auto Shot"] = true, Shoot = true }
     local spellIcons, sockets = {}, {}
 
-    --- Spells in the spellbook on no bar (active ones, top rank), and the keys whose slot is empty.
+    --- Spells in the spellbook on no bar (active ones, top rank), and the keys whose slot is empty. With lower ranks
+    -- on (WildringChar.trayRanks, on unless switched off; 13 Dec, Luke: "show multiple ranks not on bars too?
+    -- Toggle to enable/disable?"), each lower rank on no bar is listed too, after its top rank.
     function ns.TrayContents()
-        local onBars = {}
+        local onBars, onRank = {}, {}
         for s = 1, 120 do
             local n = not ns.OwnSlot(s) and Filled(s) and ActionSpell(s)
-            if n then onBars[n] = true end
+            if n then
+                onBars[n] = true
+                onRank[n .. ":" .. tostring(ns.RankOf(s))] = true
+            end
         end
         local spells = {}
         for name, bk in pairs(ns.Book()) do
@@ -4977,8 +4982,18 @@ do
             local passive = id and ((C_Spell and C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(id))
                 or (IsPassiveSpell and IsPassiveSpell(id)))
             if id and not onBars[name] and not passive and not SKIP[name] then spells[#spells + 1] = { name = name, id = id } end
+            if id and not passive and not SKIP[name] and char.trayRanks ~= false and bk.top then
+                for r, rid in pairs(bk.ids) do
+                    if r > 0 and r < bk.top and not onRank[name .. ":" .. r] then
+                        spells[#spells + 1] = { name = name, id = rid, rank = r }
+                    end
+                end
+            end
         end
-        table.sort(spells, function(a, b) return a.name < b.name end)
+        table.sort(spells, function(a, b)
+            if a.name ~= b.name then return a.name < b.name end
+            return (a.rank or math.huge) > (b.rank or math.huge)          -- the top rank first, then down
+        end)
         local open = {}
         for bi, bar in ipairs(BARS) do
             for n = 1, ns.OwnBar(bi) and 0 or bar[2] do
@@ -5002,7 +5017,7 @@ do
             spellIcons[i] = f
             f.spellID, f.name = s.id, s.name
             f.icon:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(s.id)) or (GetSpellTexture and GetSpellTexture(s.id)))
-            f.label:SetText("")
+            f.label:SetText(s.rank and ("R" .. s.rank) or "")
             f:ClearAllPoints()
             f:SetPoint("TOPLEFT", tray, "TOPLEFT", 12 + (i - 1) * (size + gap), -40)
             if not f.wired then
@@ -5079,6 +5094,15 @@ do
         local sug = Btn(tray, "Suggested set", function() ns.Suggest() end)
         sug:SetPoint("RIGHT", und, "LEFT", -8, 0)
         tray.suggest = sug
+        local rk = Btn(tray, "", function(self)
+            if char.trayRanks == false then char.trayRanks = nil else char.trayRanks = false end
+            self.text:SetText(char.trayRanks == false and "Lower ranks: off" or "Lower ranks: on")
+            ns.FillTray()
+        end)
+        rk.text:SetText(char.trayRanks == false and "Lower ranks: off" or "Lower ranks: on")
+        rk:SetPoint("RIGHT", sug, "LEFT", -8, 0)
+        tray.ranks = rk
+        ns.tray = tray
         tray:Hide()
     end
 
@@ -5138,6 +5162,13 @@ SlashCmdList.WILDRING = function(msg)
     elseif msg == "options" then ns.TogglePanel()
     elseif msg == "keys" then ns.Arrange(not ns.arranging)
     elseif msg == "suggest" then ns.Suggest()
+    elseif msg == "ranks" then
+        if char.trayRanks == false then char.trayRanks = nil else char.trayRanks = false end
+        if ns.tray and ns.tray.ranks then
+            ns.tray.ranks.text:SetText(char.trayRanks == false and "Lower ranks: off" or "Lower ranks: on")
+        end
+        if ns.FillTray then ns.FillTray() end
+        print("|cffa8d39fWildring|r: lower ranks in the arrange tray " .. (char.trayRanks == false and "off" or "on"))
     elseif msg == "lock" then ns.ToggleLock()
     elseif msg == "cog home" then
         if not ns.CogHome() then print("|cffa8d39fWildring|r: after this fight") end
@@ -5230,7 +5261,7 @@ SlashCmdList.WILDRING = function(msg)
         end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | bar2 | bars | fill | minimap | relayout | look | sound")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | bar2 | bars | fill | ranks | minimap | relayout | look | sound")
     end
 end
 

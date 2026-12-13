@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Arrange mode's tray (`/wildring keys`) now lists lower ranks you know that are on no bar, after the top rank and marked R1, R2 and so on, so you can drag a cheap rank onto the ring or a key. Switch them off and on with the "Lower ranks" button in the tray or `/wildring ranks`.
+
 - The bellflower's pollen now shows at the half strength asked for: it was drawn inside the bell, which rests faint, so at rest it came out at a fraction of that and was hard to see. The motes are a little bigger too. The glow-up now lifts the ring itself (its spells, branch, sprigs and bells), not just the bars, the XP bar, the minimap and the cog.
 
 - `/wildring fill` puts a mage's utility set on your own bars 1 and 2 and brings both out: low ranks of Fireball, Frostbolt and Polymorph, Blood Fury, Arcane Intellect, the armours, conjuring, Evocation and the Hearthstone on bar 1; teleports, portals and the other buffs on bar 2. Each spell has a fixed place, only empty places are filled, and a spell you don't know yet leaves its place for later.
