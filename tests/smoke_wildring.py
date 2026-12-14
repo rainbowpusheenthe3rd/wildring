@@ -1402,8 +1402,10 @@ def main():
     # off unless asked for: /wildring fan switches it off and on
     G.SlashCmdList.WILDRING("fan")
     assert not G.WildringChar.fan and not ns.fanMoon.shown, "the fan is off"
+    assert not ns.pocket[1].shown, "the pocket bar goes with the moon (14 Dec: its empty slots showed on hover)"
     G.SlashCmdList.WILDRING("fan")
     assert G.WildringChar.fan and ns.fanMoon.shown, "and back on"
+    assert ns.pocket[1].shown, "and the pocket comes back with it"
     print("the moon's fan: families over the moon, kin on hover, lower ranks beyond; only what you know; not in a fight")
 
     # dragging: a fan icon onto the cursor at the rank it shows; the ring keeps that lower rank

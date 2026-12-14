@@ -2316,7 +2316,7 @@ function ns.SetupPocket()
         b.icon:SetShown(p ~= nil)
         b.rank:SetText(p and p.rank and ("R" .. p.rank) or "")
         b.filled = p ~= nil
-        b:Show()
+        b:SetShown(fanMoon:IsShown())  -- the pocket goes with the moon (14 Dec: left behind, its empty slots showed on hover)
     end
     ns.PocketAlpha()
     return true
@@ -5169,6 +5169,7 @@ SlashCmdList.WILDRING = function(msg)
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.fan = not char.fan or nil
         ns.SetupFan()
+        ns.SetupPocket()
         print("|cffa8d39fWildring|r: the moon's fan " .. (char.fan and "on" or "off"))
     elseif msg == "ranks" then
         if char.trayRanks == false then char.trayRanks = nil else char.trayRanks = false end

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The pocket bar now goes with the moon: with the moon off, its empty slots no longer appear when the mouse passes over where it was. `/wildring fan` brings both back.
 - The moon's "now and then" fan is off: the spells you need only sometimes live on your own bars 1 and 2 now. `/wildring fan` brings it back.
 
 - Arrange mode's tray (`/wildring keys`) now lists lower ranks you know that are on no bar, after the top rank and marked R1, R2 and so on, so you can drag a cheap rank onto the ring or a key. Switch them off and on with the "Lower ranks" button in the tray or `/wildring ranks`.
