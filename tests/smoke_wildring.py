@@ -1356,6 +1356,7 @@ def main():
     lua.execute("""
       function UnitClass() return "Druid", "DRUID" end
       C_Item = { GetItemCount = function(id) return id == 6948 and 1 or 0 end }
+      WildringChar.fan = true                    -- off unless asked for since 14 Dec; /wildring fan
     """)
     book = lua.eval("""{
       ["Teleport: Moonglade"] = { ids = { [0] = 18960 } },
@@ -1398,6 +1399,11 @@ def main():
         v = G.WildringFanMoon.attrs[k]
         assert lua.eval("function(s) return loadstring(s) ~= nil end")(v), k
     assert G.WildringFan.attrs["ng"] >= 2
+    # off unless asked for: /wildring fan switches it off and on
+    G.SlashCmdList.WILDRING("fan")
+    assert not G.WildringChar.fan and not ns.fanMoon.shown, "the fan is off"
+    G.SlashCmdList.WILDRING("fan")
+    assert G.WildringChar.fan and ns.fanMoon.shown, "and back on"
     print("the moon's fan: families over the moon, kin on hover, lower ranks beyond; only what you know; not in a fight")
 
     # dragging: a fan icon onto the cursor at the rank it shows; the ring keeps that lower rank

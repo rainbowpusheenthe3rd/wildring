@@ -2120,7 +2120,10 @@ function ns.SetupFan()
     for _, b in ipairs(fanButtons) do b:Hide() end
     for _, g in ipairs(fanGroups) do g:Hide() end
     local fams = ns.FanFamilies(ns.Book())
-    fanMoon:SetShown(#fams > 0)
+    -- off unless asked for (14 Dec, Luke: "We can remove the now and then moon with this actionbar update": the
+    -- occasional spells live on your own bars 1 and 2 now); /wildring fan brings it back
+    fanMoon:SetShown(#fams > 0 and char and char.fan == true)
+    if not fanMoon:IsShown() then fan:Hide() end
     local nb, ng = 0, 0
     local function Next() nb = nb + 1 return FanButton(nb) end
     local function Group() ng = ng + 1 return FanGroup(ng) end
@@ -5162,6 +5165,11 @@ SlashCmdList.WILDRING = function(msg)
     elseif msg == "options" then ns.TogglePanel()
     elseif msg == "keys" then ns.Arrange(not ns.arranging)
     elseif msg == "suggest" then ns.Suggest()
+    elseif msg == "fan" then
+        if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
+        char.fan = not char.fan or nil
+        ns.SetupFan()
+        print("|cffa8d39fWildring|r: the moon's fan " .. (char.fan and "on" or "off"))
     elseif msg == "ranks" then
         if char.trayRanks == false then char.trayRanks = nil else char.trayRanks = false end
         if ns.tray and ns.tray.ranks then
@@ -5261,7 +5269,7 @@ SlashCmdList.WILDRING = function(msg)
         end
     elseif msg == "" then Wildring_Toggle()
     else
-        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | bar2 | bars | fill | ranks | minimap | relayout | look | sound")
+        print("|cffa8d39fWildring|r: /wildring (switch to or from the default bars), /wildring on | off | options | keys | suggest | bar | bar2 | bars | fill | ranks | fan | minimap | relayout | look | sound")
     end
 end
 

@@ -44,7 +44,8 @@ designs. Early and changing quickly.
   combat and in combat (each 10% to 100%, 100% fully vivid; moving one shows that look) and the minimap.
 - **Now and then, a hover away.** A faint moon at the bottom fans out the spells you need only sometimes (a
   druid's Moonglade, Rebirth and Travel Form; a priest's Resurrection and Levitate; buffs, cures, your Hearthstone);
-  hover one for its kin, and those for their ranks.
+  hover one for its kin, and those for their ranks. Off now that bars 1 and 2 hold these: `/wildring fan` brings it
+  back.
 - **A pocket bar** beside it for whatever you drag there, faint until the mouse is on it. Drag icons from the
   moon to the ring or the pocket; right-click the moon to lock them (Shift-drag still works).
 - **The cog by the minimap**, faint until you point at it, opens map, quests, bags, character, spellbook, talents,

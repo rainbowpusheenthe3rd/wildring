@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The moon's "now and then" fan is off: the spells you need only sometimes live on your own bars 1 and 2 now. `/wildring fan` brings it back.
+
 - Arrange mode's tray (`/wildring keys`) now lists lower ranks you know that are on no bar, after the top rank and marked R1, R2 and so on, so you can drag a cheap rank onto the ring or a key. Switch them off and on with the "Lower ranks" button in the tray or `/wildring ranks`.
 
 - The bellflower's pollen now shows at the half strength asked for: it was drawn inside the bell, which rests faint, so at rest it came out at a fraction of that and was hard to see. The motes are a little bigger too. The glow-up now lifts the ring itself (its spells, branch, sprigs and bells), not just the bars, the XP bar, the minimap and the cog.
