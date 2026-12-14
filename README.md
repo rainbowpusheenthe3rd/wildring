@@ -46,8 +46,6 @@ designs. Early and changing quickly.
   druid's Moonglade, Rebirth and Travel Form; a priest's Resurrection and Levitate; buffs, cures, your Hearthstone);
   hover one for its kin, and those for their ranks. Off now that bars 1 and 2 hold these: `/wildring fan` brings it
   back.
-- **A pocket bar** beside it for whatever you drag there, faint until the mouse is on it. Drag icons from the
-  moon to the ring or the pocket; right-click the moon to lock them (Shift-drag still works).
 - **The cog by the minimap**, faint until you point at it, opens map, quests, bags, character, spellbook, talents,
   professions and the group finder in a ring round it; click it for an outer ring with guild, friends and the rest of
   the game's menu. Right-click it for the game menu, drag it anywhere. While
@@ -74,7 +72,7 @@ designs. Early and changing quickly.
 
 ![Class rings: the priest's Shadow lace, Discipline cotton and Holy satin in the game; concepts for hunter, mage, paladin, rogue, shaman, warlock and warrior](docs/class_concepts.jpg)
 
-Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon and pocket icons), `/wildring moon home`, `/wildring cog home`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
+Commands: `/wildring` (switch), `/wildring on | off`, `/wildring options` (the panel), `/wildring minimap`, `/wildring lock` (the moon's icons), `/wildring moon home`, `/wildring cog home`, `/wildring look shadow | discipline | holy | auto`, `/wildring sound`, `/wildring relayout` (place the spells again by how often you
 cast them).
 
 <details>

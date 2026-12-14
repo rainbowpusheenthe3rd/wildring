@@ -26,7 +26,7 @@ now, combat, affecting = 100, false, false
 timers = {}
 function GetTime() return now end
 function InCombatLockdown() return combat end
-function GetCursorInfo() end  -- nothing held (the pocket checks redefine it)
+function GetCursorInfo() end  -- nothing held
 function UnitAffectingCombat() return affecting end
 C_Timer = {
   After = function(s, fn) timers[#timers + 1] = { at = now + s, fn = fn } end,
@@ -1402,10 +1402,8 @@ def main():
     # off unless asked for: /wildring fan switches it off and on
     G.SlashCmdList.WILDRING("fan")
     assert not G.WildringChar.fan and not ns.fanMoon.shown, "the fan is off"
-    assert not ns.pocket[1].shown, "the pocket bar goes with the moon (14 Dec: its empty slots showed on hover)"
     G.SlashCmdList.WILDRING("fan")
     assert G.WildringChar.fan and ns.fanMoon.shown, "and back on"
-    assert ns.pocket[1].shown, "and the pocket comes back with it"
     print("the moon's fan: families over the moon, kin on hover, lower ranks beyond; only what you know; not in a fight")
 
     # dragging: a fan icon onto the cursor at the rank it shows; the ring keeps that lower rank
@@ -1427,38 +1425,10 @@ def main():
     lua.execute("shift = true")
     assert ns.FanPickup(rank2) and G.cursor == 5232, "locked: Shift-drag still works"
     lua.execute("shift = false")
-    # the pocket bar: a drop fills a slot at the rank dragged; a drop on a full slot swaps
-    assert ns.PocketDrop(1) and G.cursor is None
-    p1 = G.WildringPocket1
-    assert p1.attrs["type"] == "spell" and p1.attrs["spell"] == "Mark of the Wild(Rank 2)" and p1.rank.text == "R2"
-    lua.execute("cursor = 467")
-    ns.PocketAlpha()
-    assert G.WildringPocket2.alpha == 0.6, "holding something: the empty slots show"
-    assert ns.PocketDrop(1) and G.cursor == 5232 and p1.attrs["spell"] == "Thorns", "a full slot swaps"
-    lua.execute("cursor = nil")
-    ns.PocketAlpha()
-    assert G.WildringPocket2.alpha == 0 and 0 < p1.alpha < 0.5, "at rest: filled faint, empty gone"
-    rest = p1.alpha
-    p1.scripts.OnEnter(p1)
-    tick(4)                                    # 0.2 s: a mouse passing over
-    assert p1.alpha == rest, "passing over doesn't stir it"
-    tick(36)                                   # 2 s in all: the wait, then the climb
-    assert p1.alpha == 1, "full once the mouse has rested on it"
-    p1.scripts.OnLeave(p1)
-    tick(4)
-    assert rest < p1.alpha < 1, "settling back, not snapping"
-    tick(10)
-    assert p1.alpha == rest, "back at rest half a second later"
-    assert not ns.PocketPickup(1), "locked: stays"
-    ns.ToggleLock()
-    assert ns.PocketPickup(1) and G.cursor == 467 and not p1.attrs["type"], "unlocked: drag it off"
-    lua.execute("cursor = 467 combat = true")
-    assert not ns.PocketDrop(2), "no changes in a fight"
-    lua.execute("combat = false cursor = nil")
-    assert G.WildringChar.pocket[1] is None
-    print("fan and pocket: drag icons out (the ring keeps a lower rank), lockable with Shift-drag, the pocket fills, swaps and fades")
+    ns.ToggleLock()                            # unlocked again for the moon checks below
+    print("fan: drag icons out (the ring keeps a lower rank), lockable with Shift-drag")
 
-    # moveable: drag the moon; its place saves, the fan opens toward the middle, the pocket follows
+    # moveable: drag the moon; its place saves, the fan opens toward the middle
     moonf = G.WildringFanMoon
     fanf = G.WildringFan
     assert not same(fanf.parent, moonf) and moonf.level > fanf.level, "the fan's disc lies under the moon, not over it"
@@ -1471,15 +1441,13 @@ def main():
     assert moonf.x == 0.3 * 1080 and moonf.y == 0.35 * 1080
     heads = [ns.fanTree[i].head for i in range(1, len(ns.fanTree) + 1)]
     assert all(h.y < 0 for h in heads), "in the top half the fan opens downward"
-    p1 = G.WildringPocket1
-    assert same(p1.points[1][2], moonf) and p1.x < 0, "the pocket hangs off the moon, toward the middle"
     ns.ToggleLock()
     moonf.dragging = None
     moonf.scripts.OnDragStart(moonf)
     assert not moonf.dragging, "locked: it stays"
     ns.ToggleLock()
     assert ns.FanHome() and G.WildringChar.fanPos is None and round(moonf.y / 1080, 2) == -0.43
-    print("the moon moves: dragged, saved, the fan facing the middle, the pocket with it; /wildring moon home")
+    print("the moon moves: dragged, saved, the fan facing the middle; /wildring moon home")
 
     # the cog drags too; its orbit lies under it
     cog, orbit = G.WildringMoon, G.WildringTokens

@@ -144,7 +144,7 @@ ns.FADED = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "Seco
              "MinimapCluster" }
 
 -- Hover by dwelling (12 Dec, Luke: "WHILE THE MOUSE IS RESTING OVER THE ITEM it slowly brings it back to full
--- strength"). A faded part (the XP bars, the minimap, the pocket bar, the cog, the fan's moon) waits a moment under
+-- strength"). A faded part (the XP bars, the minimap, the cog, the fan's moon) waits a moment under
 -- the mouse, then climbs slowly to full; a mouse passing over barely stirs it. Away, it settles back. Parts that
 -- open something on touch (the cog's tokens, the fan) are full while it's open. Seconds throughout.
 ns.DWELL = {
@@ -1804,12 +1804,10 @@ ns.FAMILIES = FAMILIES
 -- radii and steps as shares of the screen's height: families at r1, members at r2, ranks step3 apart beyond them
 local FAN = { r1 = 0.075, r2 = 0.125, step2 = 0.042, step3 = 0.03, size1 = 0.036, size2 = 0.034, size3 = 0.026 }
 ns.FAN = FAN
-local FAN_REST, POCKET_REST = 0.2, 0.1                 -- default opacities with the mouse away (the panel sets them)
+local FAN_REST = 0.2                                   -- default opacity with the mouse away (the panel sets them)
 --- The moon's opacity with the mouse away (WildringChar.fanAlpha).
 function ns.FanRest() return char and char.fanAlpha or FAN_REST end
---- The pocket bar's opacity with the mouse away (WildringChar.pocketAlpha).
-function ns.PocketRest() return char and char.pocketAlpha or POCKET_REST end
---- Locked: the fan's and the pocket's icons stay put unless you hold Shift (as the game's own bars).
+--- Locked: the fan's icons stay put unless you hold Shift (as the game's own bars).
 function ns.FanLocked() return char and char.fanLocked == true end
 
 local fanMoon = CreateFrame("Button", "WildringFanMoon", header, "SecureHandlerClickTemplate, SecureHandlerEnterLeaveTemplate")
@@ -1867,7 +1865,7 @@ fanMoon:HookScript("OnEnter", function(self)
     GameTooltip:SetText("Now and then")
     GameTooltip:AddLine("Hover a spell for its kin, and those for their ranks", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Click: close the fan (click again to open it)", 0.7, 0.7, 0.7)
-    GameTooltip:AddLine("Drag a spell to the ring or the pocket bar beside me", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Drag a spell to the ring", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Drag me to move me (/wildring moon home puts me back)", 0.7, 0.7, 0.7)
     GameTooltip:AddLine(("Right-click: %s"):format(ns.FanLocked() and "unlock (locked: Shift-drag still works)"
         or "lock the icons"), 0.7, 0.7, 0.7)
@@ -1895,7 +1893,7 @@ fanMoon:SetAttribute("_onclick", [[
 fanMoon:HookScript("OnClick", function(_, button) if button == "RightButton" then ns.ToggleLock() end end)
 
 -- Moveable (3 Dec: "Make it moveable"): drag the moon, unlocked or with Shift, out of combat; the fan and the
--- pocket bar come with it. Its place is saved as shares of the screen's height from the centre (WildringChar.fanPos).
+-- its fan come with it. Its place is saved as shares of the screen's height from the centre (WildringChar.fanPos).
 local FAN_HOME = { 0, -0.43 }
 --- The moon's place: x, y as shares of the screen's height from its centre.
 function ns.FanPos()
@@ -1918,7 +1916,6 @@ fanMoon:SetScript("OnDragStop", function(self)
     local px, py = UIParent:GetCenter()
     if char and cx and px then char.fanPos = { (cx - px) / H, (cy - py) / H } end
     ns.SetupFan()                                        -- re-anchored, and the fan faces the screen's middle
-    ns.SetupPocket()
 end)
 
 --- Puts the moon back at the bottom centre.
@@ -1926,15 +1923,14 @@ function ns.FanHome()
     if InCombatLockdown() or not char then return false end
     char.fanPos = nil
     ns.SetupFan()
-    ns.SetupPocket()
     return true
 end
 
---- Locks or unlocks the fan's and the pocket's icons, and says which.
+--- Locks or unlocks the fan's icons, and says which.
 function ns.ToggleLock()
     if not char then return end
     char.fanLocked = not ns.FanLocked() or nil
-    print(("|cffa8d39fWildring|r: the moon and pocket are %s"):format(ns.FanLocked()
+    print(("|cffa8d39fWildring|r: the moon's icons are %s"):format(ns.FanLocked()
         and "locked (Shift-drag still moves an icon)" or "unlocked: drag their icons"))
 end
 
@@ -2184,157 +2180,6 @@ function ns.SetupFan()
     fan:SetSize(2 * r, 2 * r)
     ns.fanCount = nb
     return true
-end
-
--- The pocket bar (3 Dec: Luke, "a third small bar the user drags stuff to they want that by default fades to very
--- low opacity unless specifically set by user"): eight slots in a row right of the moon, yours to fill by dragging
--- a spell, item or macro onto one, from the fan, the spellbook or your bags. Filled slots rest at 10% (the panel
--- sets it) and come up full under the mouse; empty ones show only while you hold something to drop or hover the
--- bar unlocked. Dropping on a full slot swaps: the old one comes onto the cursor. Kept per character
--- (WildringChar.pocket). Changes out of combat only; casting works in a fight.
-local POCKET_N, POCKET_SIZE, POCKET_STEP = 8, 0.032, 0.038
-ns.POCKET_N = POCKET_N
-local pocket, pocketHover = {}, false
-
---- What the cursor holds, as a pocket entry ({ kind =, id =, name =, rank = }), or nil.
-function ns.CursorEntry()
-    local info = { GetCursorInfo() }
-    if info[1] == "spell" then
-        local id, name
-        for _, i in ipairs({ 4, 3, 2 }) do
-            local v = info[i]
-            if type(v) == "number" and SpellName(v) then id, name = v, SpellName(v) break end
-        end
-        if not name then return nil end
-        local b = ns.Book()[name]
-        local rank
-        if b and b.top and b.ids[b.top] ~= id then
-            for r, x in pairs(b.ids) do if x == id and r > 0 then rank = r end end
-        end
-        return { kind = "spell", id = id, name = name, rank = rank }
-    elseif info[1] == "item" and type(info[2]) == "number" then
-        return { kind = "item", id = info[2] }
-    elseif info[1] == "macro" and info[2] then
-        local name = GetMacroInfo and GetMacroInfo(info[2])
-        return name and { kind = "macro", name = name } or nil
-    end
-end
-
---- Puts a pocket entry back on the cursor.
-local function PickEntry(p)
-    if p.kind == "spell" then PickSpell(p.id)
-    elseif p.kind == "item" then PickItem(p.id)
-    elseif p.kind == "macro" and PickupMacro then PickupMacro(p.name) end
-end
-
-for i = 1, POCKET_N do
-    local b = CreateFrame("Button", "WildringPocket" .. i, header, "SecureActionButtonTemplate")
-    b:SetFrameStrata("MEDIUM")
-    b:RegisterForClicks("AnyUp")
-    b:RegisterForDrag("LeftButton")
-    b:SetAttribute("useOnKeyDown", false)
-    b.slot = b:CreateTexture(nil, "BACKGROUND")
-    b.slot:SetAllPoints()
-    b.slot:SetColorTexture(0.84, 0.87, 0.94, 0.25)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.rank = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    b.rank:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.i = i
-    b:SetScript("OnEnter", function(self)
-        pocketHover = true
-        ns.PocketAlpha()
-        local p = char and char.pocket and char.pocket[self.i]
-        if not p then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        if p.kind == "spell" and GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(p.id)
-        elseif p.kind == "item" and GameTooltip.SetItemByID then GameTooltip:SetItemByID(p.id)
-        else GameTooltip:SetText(p.name or "") end
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-        pocketHover = false
-        ns.PocketAlpha()
-    end)
-    b:SetScript("OnDragStart", function(self) ns.PocketPickup(self.i) end)
-    b:SetScript("OnReceiveDrag", function(self) ns.PocketDrop(self.i) end)
-    pocket[i] = b
-end
-ns.pocket = pocket
-
---- Drops what the cursor holds into pocket slot i (out of combat); a full slot's old entry comes onto the cursor.
-function ns.PocketDrop(i)
-    if not char then return false end
-    if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return false end
-    local p = ns.CursorEntry()
-    if not p then return false end
-    char.pocket = char.pocket or {}
-    local old = char.pocket[i]
-    char.pocket[i] = p
-    ClearCursor()
-    if old then PickEntry(old) end
-    ns.fanPick = nil
-    ns.SetupPocket()
-    return true
-end
-
---- Takes slot i's entry onto the cursor and empties the slot (out of combat; unlocked, or with Shift).
-function ns.PocketPickup(i)
-    local p = char and char.pocket and char.pocket[i]
-    if not p or InCombatLockdown() or (ns.FanLocked() and not IsShiftKeyDown()) then return false end
-    char.pocket[i] = nil
-    PickEntry(p)
-    ns.SetupPocket()
-    return true
-end
-
---- Points each pocket slot at its entry and sets the row beside the moon (out of combat).
-function ns.SetupPocket()
-    if InCombatLockdown() or not char then return false end
-    char.pocket = char.pocket or {}
-    for i, b in ipairs(pocket) do
-        local p = char.pocket[i]
-        b:SetSize(POCKET_SIZE * H, POCKET_SIZE * H)
-        b:ClearAllPoints()
-        -- in a row off the moon, toward the screen's middle
-        local dir = ns.FanPos() > 0 and -1 or 1
-        b:SetPoint("CENTER", fanMoon, "CENTER", dir * (0.045 + (i - 1) * POCKET_STEP) * H, 0)
-        b:SetAttribute("type", p and (p.kind == "item" and "item" or p.kind) or nil)
-        b:SetAttribute("spell", p and p.kind == "spell" and (p.rank and ("%s(Rank %d)"):format(p.name, p.rank) or p.name) or nil)
-        b:SetAttribute("item", p and p.kind == "item" and ("item:" .. p.id) or nil)
-        b:SetAttribute("macro", p and p.kind == "macro" and p.name or nil)
-        local icon
-        if p and p.kind == "spell" then
-            icon = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(p.id)) or (GetSpellTexture and GetSpellTexture(p.id))
-        elseif p and p.kind == "item" then
-            icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(p.id)) or (GetItemIcon and GetItemIcon(p.id))
-        elseif p and p.kind == "macro" and GetMacroInfo then
-            icon = select(2, GetMacroInfo(p.name))
-        end
-        b.icon:SetTexture(icon)
-        b.icon:SetShown(p ~= nil)
-        b.rank:SetText(p and p.rank and ("R" .. p.rank) or "")
-        b.filled = p ~= nil
-        b:SetShown(fanMoon:IsShown())  -- the pocket goes with the moon (14 Dec: left behind, its empty slots showed on hover)
-    end
-    ns.PocketAlpha()
-    return true
-end
-
---- The pocket's opacity: filled slots at the resting setting, rising while the mouse rests on the bar; empty ones
--- only while you hold something to drop, or hover the bar unlocked. Opacity only, so it's safe in a fight.
---- Whether the mouse is on the pocket bar.
-function ns.PocketOver() return pocketHover end
-
-function ns.PocketAlpha()
-    local holding = GetCursorInfo() ~= nil
-    for _, b in ipairs(pocket) do
-        local a
-        if b.filled then a = holding and 1 or ns.DwellAlpha("pocket", ns.Op(ns.PocketRest()))
-        else a = (holding or (pocketHover and not ns.FanLocked())) and 0.6 or 0 end
-        b:SetAlpha(a)
-    end
 end
 
 --- The moon's opacity with the fan shut: its resting opacity, raised by dwelling (it settles after the fan closes).
@@ -3497,7 +3342,6 @@ function ns.Set(on)
         Layout()
         SetupTokens()
         pcall(ns.SetupFan)
-        pcall(ns.SetupPocket)
         ns.FanAlpha()
         Park(true)
         header:Show()
@@ -3592,8 +3436,6 @@ do
         ns.CogAlpha()
         ns.DwellStep("fan", ns.fanMoon:IsMouseOver(), dt, ns.FanOpen())
         ns.FanAlpha()
-        ns.DwellStep("pocket", ns.PocketOver(), dt)
-        ns.PocketAlpha()
         ns.BlizzBarsAlpha(dt)
 
         -- the glint: waits a minute, then slides left to right, fading in and out
@@ -3920,19 +3762,15 @@ function ns.TogglePanel()
             Place(t)
             ns.Refresh()
         end, 0.01)
-        -- the moon's fan and the pocket bar beside it: their resting opacity, and the lock on their icons
+        -- the moon's fan: its resting opacity, and the lock on their icons
         panel.fanSlider = Slider("Moon at rest", 0.05, 1, ns.FanRest, function(v)
             char.fanAlpha = v
             ns.FanAlpha()
         end)
-        panel.pocketSlider = Slider("Pocket bar at rest", 0.05, 1, ns.PocketRest, function(v)
-            char.pocketAlpha = v
-            ns.PocketAlpha()
-        end)
         panel.blizzSlider = Slider("Blizzard bars at rest", 0.05, 1, ns.BlizzRest, function(v)
             char.blizzAlpha = v
         end)
-        panel.lock = Toggle("Lock the cog, the moon and the pocket", ns.FanLocked, function() ns.ToggleLock() end)
+        panel.lock = Toggle("Lock the cog and the moon", ns.FanLocked, function() ns.ToggleLock() end)
         -- arrange mode: keys and spells, out of combat (28 Nov: "do need to be able to re-arrange keybinds")
         panel.arrange = Toggle("Arrange keys and spells", function() return ns.arranging end, function(v)
             ns.Arrange(v)
@@ -4068,7 +3906,6 @@ ev:SetScript("OnEvent", function(_, e, a1, _, a3)
         ns.RangeReset()                                  -- the bars changed: ask for range on the slots again
     end
     if e == "CURSOR_CHANGED" or e == "CURSOR_UPDATE" then
-        if ns.PocketAlpha then ns.PocketAlpha() end      -- holding something: the pocket's empty slots show
         return
     end
     if e == "ADDON_LOADED" then
@@ -5169,7 +5006,6 @@ SlashCmdList.WILDRING = function(msg)
         if InCombatLockdown() then print("|cffa8d39fWildring|r: after this fight") return end
         char.fan = not char.fan or nil
         ns.SetupFan()
-        ns.SetupPocket()
         print("|cffa8d39fWildring|r: the moon's fan " .. (char.fan and "on" or "off"))
     elseif msg == "ranks" then
         if char.trayRanks == false then char.trayRanks = nil else char.trayRanks = false end
