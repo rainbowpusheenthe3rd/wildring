@@ -1589,7 +1589,7 @@ def main():
     print("Blizzard's bars: faint at rest, up by dwelling, full in Edit Mode, full again when tucked away")
 
     # the bellflower: from login it sheds pollen at half strength until you point at it; the first touch stops it
-    # and glows up everything faded, the Blizzard bars too, once a login
+    # for the login; every touch glows up everything faded, the Blizzard bars too
     bell = G.WildringBell
     bell.shown = True
     ns.bellTouched = None
@@ -1625,11 +1625,24 @@ def main():
     for _ in range(400):
         tick(1)
         assert not any(m.shown for m in bell.motes.values()), "no more pollen once it's been touched"
-    bell.scripts.hookOnEnter(bell)
+    bell.over = True
+    bell.scripts.hookOnEnter(bell)             # a second touch: the glow-up again, without the pollen
     tick(20)
-    assert abs(cog.alpha - 0.2) < 1e-6, "the glow-up happens once a login"
+    assert 0.4 < cog.alpha < 0.8 and 0.5 < bar1.alpha < 0.9, "every touch glows everything up"
+    tick(200)                                  # 10 s more, still resting there
+    assert cog.alpha == 1 and xp.alpha == 1 and bar1.alpha == 1, "full for as long as the mouse rests on it"
+    assert not any(m.shown for m in bell.motes.values()), "the pollen doesn't come back"
+    bell.over = False
+    tick(60)                                   # 3 s after leaving: the 2 s hold, then half way down
+    half = cog.alpha
+    assert 0.4 < half < 0.8, half
+    bell.scripts.hookOnEnter(bell)             # touched again while it settles: up from there, no drop
+    tick(1)
+    assert cog.alpha >= half, (cog.alpha, half)
+    tick(160)
+    assert abs(cog.alpha - 0.2) < 1e-6 and abs(bar1.alpha - 0.4) < 1e-6, "settled"
     G.SlashCmdList.WILDRING("bar")
-    print("the bellflower: pollen at half strength until touched; the first touch glows everything up, bars too, once")
+    print("the bellflower: pollen at half strength until touched; every touch glows everything up, bars too")
 
     # bars 1 and 2 are yours: once per character the ring's spells and keys move to bars 3 and 4 (a druid keeps bar 1,
     # which pages with the form); a taken slot is never overwritten; with no room nothing moves off the ring

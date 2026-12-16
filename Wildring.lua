@@ -192,11 +192,18 @@ function ns.DwellAlpha(key, rest)
     return rest + (1 - rest) * k
 end
 
---- Moves the glow-up on by dt: up over revealRise, held for revealHold, down over revealFall.
+--- Starts the glow-up from however bright things are now, so pointing again while it settles doesn't dim first.
+function ns.RevealStart()
+    ns.reveal.t = ns.reveal.k * ns.DWELL.revealRise
+end
+
+--- Moves the glow-up on by dt: up over revealRise, full while the mouse rests on the bellflower and for revealHold
+--- after it leaves, down over revealFall.
 function ns.RevealStep(dt)
     local r, D = ns.reveal, ns.DWELL
     if not r.t then r.k = 0 return end
     r.t = r.t + dt
+    if r.t > D.revealRise and ns.bell:IsShown() and ns.bell:IsMouseOver() then r.t = D.revealRise end
     local t = r.t
     if t < D.revealRise then r.k = t / D.revealRise
     elseif t < D.revealRise + D.revealHold then r.k = 1
@@ -1350,12 +1357,13 @@ bell.pollen = CreateFrame("Frame", nil, UIParent)
 bell.pollen:SetFrameStrata("HIGH")
 bell.pollen:EnableMouse(false)
 bell.pollen:SetAllPoints(bell)
--- The first touch each login glows everything faded up and back (12 Dec, Luke: "every minute do a little sparkle
--- that entices you to mouse over it and thereafter slowly glow up everything and do this once per login").
+-- Every mouseover slowly glows everything faded up, and back once the mouse has left; only the pollen is once per
+-- login, until the first touch (16 Dec, Luke: "should always slowly glow up the screen. It only does the bubble
+-- sparkles the first time you login, though").
 bell:HookScript("OnEnter", function()
+    ns.RevealStart()
     if ns.bellTouched then return end
     ns.bellTouched = true
-    ns.reveal.t = 0
     for _, m in ipairs(bell.motes) do m.t = nil m:Hide() end
 end)
 bell:Hide()
@@ -3503,7 +3511,7 @@ function ns.BlizzBarsAlpha(dt)
 end
 
 --- The bellflower's pollen: from login until you first point at it, soft motes drift down from it and fade, at
---- half strength; none start in a fight. Pointing at it stops them for the session (and glows everything up).
+--- half strength; none start in a fight. Pointing at it stops them for the session.
 function ns.Pollen(dt)
     local bell, D = ns.bell, ns.DWELL
     for _, m in ipairs(bell.motes) do

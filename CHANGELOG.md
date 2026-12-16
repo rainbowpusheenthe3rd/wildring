@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pointing at the bellflower on the right of the moon now slowly glows everything up every time, not just the first time after you log in. It stays up while the mouse rests there and settles back a couple of seconds after you leave. The pollen is still once per login, until your first touch.
+
 - The pocket bar is gone: bars 1 and 2 are yours to fill now. Its empty slots had been showing when the mouse passed over where the moon used to be. Its opacity slider is gone from the bellflower's settings too.
 - The moon's "now and then" fan is off: the spells you need only sometimes live on your own bars 1 and 2 now. `/wildring fan` brings it back.
 
@@ -15,7 +17,7 @@
 - A click on the moon closes its fan, and another click opens it again (it still opens on hover). Right-click still locks the icons.
 - Bars 1 and 2 are yours: once per character, the ring's spells and keys move to bars 3 and 4 (each key with its spell, a taken slot never overwritten), and the ring stops reading bars 1 and 2. Fill them with what you like and show them with `/wildring bar` and `bar2`. A druid, warrior or rogue keeps bar 1 on the ring, because the game turns it over with the form or stance. If there's no empty slot to move a spell to, nothing moves and chat says so.
 
-- Faded parts come up by resting the mouse on them, not by touching them: the XP bars, the minimap, the pocket bar, the cog and the fan's moon wait 0.3 s under the mouse, climb to full over 1.5 s, and settle back over 0.5 s, so a mouse passing over leaves them faint. The cog and the moon are still full while their menus are open. About once a minute, out of a fight, a small glint slides along the XP bar to show it's there; the bar itself stays faint. The bellflower sheds soft pollen at half strength from login until you point at it; the first time each login, everything faded glows up over 2 s, holds for 2 s and fades back.
+- Faded parts come up by resting the mouse on them, not by touching them: the XP bars, the minimap, the pocket bar, the cog and the fan's moon wait 0.3 s under the mouse, climb to full over 1.5 s, and settle back over 0.5 s, so a mouse passing over leaves them faint. The cog and the moon are still full while their menus are open. About once a minute, out of a fight, a small glint slides along the XP bar to show it's there; the bar itself stays faint. The bellflower sheds soft pollen at half strength from login until you point at it; pointing at it glows everything faded up over 2 s.
 
 - Blizzard's first and second action bars can come back beside the ring: the cog's action-bar token steps none, the first, the first two; or a switch for each in the bellflower's settings, or `/wildring bar` and `/wildring bar2`. Any bar dressing such as Homeland's comes with them.
 

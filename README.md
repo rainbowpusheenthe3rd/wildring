@@ -56,7 +56,7 @@ designs. Early and changing quickly.
 - **Bars 1 and 2 are yours to fill:** the ring takes its spells and keys from bars 3 and 4 (moved there once, keys and all), so what you put on bars 1 and 2, lower ranks, portals, whatever you like, stays off the ring. A druid, warrior or rogue keeps bar 1 on the ring, because it turns over with the form or stance;
   they come back beside the ring, dressed by Homeland if you have it.
 - **The XP bar stays**, faint until the mouse rests on it; a small glint runs along it about once a minute to show where it is.
-- **Faded parts come up when the mouse rests on them**, not as it passes; the bellflower sheds a little pollen until you first point at it each login, and then everything faded, Blizzard's bars included, glows up for a moment so you can see where it all is.
+- **Faded parts come up when the mouse rests on them**, not as it passes; the bellflower sheds a little pollen until you first point at it each login, and whenever you point at it everything faded, Blizzard's bars included, slowly glows up so you can see where it all is.
 - **A priest wears its spec.** Shadow is black silk lace at the edge of madness, Discipline a thin grey cotton band
   with a shield line, Holy white satin and embroidered roses with ordered rays of light. Shadowform always wears the
   lace. Buffs are roses that close and turn to crimson thread; each look has its own sound as the ring closes and
